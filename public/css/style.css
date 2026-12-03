@@ -1,0 +1,253 @@
+/* Paleta de colores VATIO IoT: Fondo Blanco Puro, Letras Oscuras de Alto Contraste y Amarillo Eléctrico */
+:root {
+  --bg-main: #f8fafc;        /* Fondo claro general */
+  --bg-card: #ffffff;        /* Tarjetas blancas */
+  --bg-card-hover: #f1f5f9;  /* Hover en tarjetas */
+  --bg-input: #ffffff;       /* Inputs fondo blanco */
+  --border-color: #cbd5e1;    /* Bordes bien definidos */
+  --border-focus: #ca8a04;
+  
+  --yellow-primary: #facc15;     /* Amarillo eléctrico */
+  --yellow-hover: #eab308;
+  --yellow-glow: rgba(234, 179, 8, 0.25);
+  
+  --text-dark: #09090b;      /* Negro carbón de altísimo contraste */
+  --text-muted: #334155;     /* Slate oscuro muy legible, nada de grises pálidos */
+  --text-white: #ffffff;
+  
+  --danger: #dc2626;
+  --success: #15803d;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+}
+
+body {
+  background-color: var(--bg-main);
+  color: var(--text-dark);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Tipografía y Énfasis - Letras Negras Fuertes */
+h1, h2, h3, h4, h5, h6 {
+  color: #09090b !important;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+p, span, label, input, button, select, th, td {
+  color: #09090b;
+}
+
+.text-yellow {
+  color: #854d0e !important; /* Ocre oscuro para lectura perfecta sobre fondo claro */
+}
+
+.text-dark {
+  color: #09090b !important;
+}
+
+.text-muted {
+  color: #334155 !important; /* Slate 700 oscuro */
+}
+
+/* Botones */
+.btn-yellow {
+  background-color: #facc15;
+  color: #000000 !important;
+  font-weight: 800;
+  padding: 0.65rem 1.4rem;
+  border-radius: 8px;
+  border: 1px solid #eab308;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  box-shadow: 0 4px 12px rgba(234, 179, 8, 0.3);
+}
+
+.btn-yellow:hover {
+  background-color: #eab308;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(234, 179, 8, 0.4);
+}
+
+.btn-outline-yellow {
+  background: #ffffff;
+  color: #000000 !important;
+  border: 2px solid #eab308;
+  font-weight: 700;
+  padding: 0.5rem 1.2rem;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-outline-yellow:hover {
+  background-color: #fef08a;
+  color: #000000 !important;
+}
+
+.btn-danger {
+  background-color: var(--danger);
+  color: #ffffff !important;
+  border: none;
+  padding: 0.5rem 1rem;
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+/* Tarjetas y Contenedores */
+.card {
+  background-color: var(--bg-card);
+  border: 1px solid #cbd5e1;
+  border-radius: 14px;
+  padding: 1.5rem;
+  box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.08), 0 2px 6px -1px rgba(15, 23, 42, 0.05);
+}
+
+.card:hover {
+  border-color: #94a3b8;
+}
+
+.card-highlight {
+  border: 2px solid #eab308;
+  box-shadow: 0 6px 25px -4px rgba(234, 179, 8, 0.3);
+}
+
+/* Inputs y Formularios */
+.form-group {
+  margin-bottom: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.form-label {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: #0f172a !important;
+}
+
+.form-input, .form-select {
+  width: 100%;
+  padding: 0.75rem 1rem;
+  background-color: var(--bg-input);
+  border: 1.5px solid #cbd5e1;
+  border-radius: 8px;
+  color: #09090b !important;
+  font-weight: 500;
+  font-size: 0.95rem;
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+.form-input:focus, .form-select:focus {
+  border-color: #ca8a04;
+  box-shadow: 0 0 0 3px rgba(234, 179, 8, 0.35);
+}
+
+/* Tablas */
+.table-container {
+  overflow-x: auto;
+  border-radius: 10px;
+  border: 1.5px solid #cbd5e1;
+  background-color: #ffffff;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+th {
+  background-color: #f1f5f9;
+  color: #0f172a !important;
+  font-weight: 800;
+  font-size: 0.82rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 0.95rem 1rem;
+  border-bottom: 2px solid #cbd5e1;
+}
+
+td {
+  padding: 0.95rem 1rem;
+  border-bottom: 1px solid #e2e8f0;
+  font-size: 0.92rem;
+  color: #0f172a !important;
+}
+
+tr:hover td {
+  background-color: #f8fafc;
+}
+
+/* Badges */
+.badge {
+  display: inline-block;
+  padding: 0.25rem 0.65rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.badge-yellow {
+  background-color: #fef08a;
+  color: #713f12 !important;
+  border: 1.5px solid #eab308;
+}
+
+.badge-success {
+  background-color: #bbf7d0;
+  color: #14532d !important;
+  border: 1.5px solid #22c55e;
+}
+
+.badge-danger {
+  background-color: #fecaca;
+  color: #7f1d1d !important;
+  border: 1.5px solid #ef4444;
+}
+
+.badge-zinc {
+  background-color: #e2e8f0;
+  color: #1e293b !important;
+  border: 1.5px solid #94a3b8;
+}
+
+/* Pulso animado para métricas en vivo */
+.pulse-indicator {
+  width: 10px;
+  height: 10px;
+  background-color: #eab308;
+  border-radius: 50%;
+  box-shadow: 0 0 0 0 rgba(234, 179, 8, 0.7);
+  animation: pulse 1.6s infinite;
+  display: inline-block;
+}
+
+@keyframes pulse {
+  0% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(234, 179, 8, 0.7);
+  }
+  70% {
+    transform: scale(1);
+    box-shadow: 0 0 0 10px rgba(234, 179, 8, 0);
+  }
+  100% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(234, 179, 8, 0);
+  }
+}

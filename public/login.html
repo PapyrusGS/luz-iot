@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Iniciar Sesión | VATIO IoT</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Supabase JS CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- Iconos Lucide -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex items-center justify-center p-4">
+
+  <div class="w-full max-w-md card bg-white border-slate-200 shadow-xl relative overflow-hidden">
+    <!-- Efecto de gradiente amarillo superior -->
+    <div class="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500"></div>
+
+    <div class="text-center mb-8 pt-3">
+      <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-amber-50 border border-amber-300 text-amber-500 mb-4 shadow-md shadow-amber-400/10">
+        <i data-lucide="zap" class="w-8 h-8 stroke-[2.5]"></i>
+      </div>
+      <h1 class="text-2xl font-black tracking-tight text-slate-900 flex items-center justify-center gap-2">
+        VATIO <span class="text-amber-800 text-sm font-bold bg-amber-100 px-2.5 py-0.5 rounded-full border border-amber-300">IoT</span>
+      </h1>
+      <p class="text-sm text-slate-500 mt-1">Plataforma de Medición & Facturación Eléctrica</p>
+    </div>
+
+    <!-- Mensaje de alerta -->
+    <div id="alertBox" class="hidden mb-4 p-3 rounded-lg text-sm flex items-center gap-2"></div>
+
+    <form id="loginForm" class="space-y-4">
+      <div>
+        <label for="username" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
+          Usuario o CI
+        </label>
+        <div class="relative">
+          <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+            <i data-lucide="user" class="w-4 h-4"></i>
+          </span>
+          <input 
+            type="text" 
+            id="username" 
+            required 
+            placeholder="admin o ci cliente" 
+            class="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-300 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-400/30 transition text-sm shadow-sm"
+          >
+        </div>
+      </div>
+
+      <div>
+        <label for="password" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
+          Contraseña
+        </label>
+        <div class="relative">
+          <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+            <i data-lucide="lock" class="w-4 h-4"></i>
+          </span>
+          <input 
+            type="password" 
+            id="password" 
+            required 
+            placeholder="••••••••" 
+            class="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-300 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-400/30 transition text-sm shadow-sm"
+          >
+        </div>
+      </div>
+
+      <button 
+        type="submit" 
+        id="btnLogin"
+        class="w-full mt-2 bg-yellow-400 hover:bg-yellow-500 text-black font-extrabold py-3 px-4 rounded-lg flex items-center justify-center gap-2 transition duration-200 shadow-lg shadow-yellow-400/30 active:scale-[0.99]"
+      >
+        <span>Ingresar al Sistema</span>
+        <i data-lucide="arrow-right" class="w-4 h-4"></i>
+      </button>
+    </form>
+
+    <div class="mt-6 pt-6 border-t border-slate-100 text-center text-xs text-slate-400">
+      <p>Soporte técnico y telemetría de medidores inteligentes ESP32</p>
+    </div>
+  </div>
+
+  <script src="js/supabase-config.js"></script>
+  <script src="js/auth.js"></script>
+  <script>
+    lucide.createIcons();
+  </script>
+</body>
+</html>

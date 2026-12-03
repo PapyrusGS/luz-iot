@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mi Medidor IoT | VATIO</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Supabase JS -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- Chart.js para consumos -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Iconos Lucide -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+
+  <!-- BARRA DE NAVEGACIÓN -->
+  <nav class="border-b border-slate-200 bg-white/95 backdrop-blur sticky top-0 z-50 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex items-center justify-between h-16">
+        <!-- Logo -->
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-yellow-400 text-black flex items-center justify-center font-black shadow-md shadow-yellow-400/20">
+            <i data-lucide="zap" class="w-6 h-6 stroke-[2.5]"></i>
+          </div>
+          <div>
+            <span class="text-xl font-black tracking-tight text-slate-900">VATIO <span class="text-amber-500">IoT</span></span>
+            <span class="hidden md:inline-block text-xs bg-amber-50 text-amber-800 px-2 py-0.5 rounded ml-2 border border-amber-200 font-semibold">Panel Residencial</span>
+          </div>
+        </div>
+
+        <!-- Perfil y Acciones -->
+        <div class="flex items-center gap-4">
+          <div class="text-right hidden sm:block">
+            <p id="userNameDisplay" class="text-sm font-bold text-slate-900">Cargando...</p>
+            <p id="userCiDisplay" class="text-xs text-slate-500 font-mono">Suministro: --</p>
+          </div>
+          <button id="btnLogout" class="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:text-amber-700 hover:border-amber-400 hover:bg-amber-50 transition text-xs font-semibold flex items-center gap-2">
+            <i data-lucide="log-out" class="w-4 h-4"></i>
+            <span class="hidden sm:inline">Salir</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- CONTENIDO PRINCIPAL -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+    
+    <!-- ENCABEZADO Y ESTADO DEL SUMINISTRO -->
+    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+      <div>
+        <div class="flex items-center gap-3">
+          <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900">Monitor de Energía en Vivo</h1>
+          <span id="badgeEstadoHardware" class="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600 border border-slate-300">
+            <span class="w-2 h-2 rounded-full bg-slate-400"></span>
+            Verificando...
+          </span>
+        </div>
+        <p class="text-sm text-slate-500 mt-1">
+          Medidor ID: <strong id="lblMedidorId" class="text-amber-700 font-mono">--</strong> | 
+          Suministro: <strong id="lblSuministroId" class="text-slate-900 font-mono">--</strong>
+        </p>
+      </div>
+
+      <!-- Info Conectividad y Modo Prueba Demostrativo -->
+      <div class="flex flex-col sm:flex-row items-end sm:items-center gap-4">
+        
+        <!-- Control de Muestreo de Telemetría -->
+        <div id="cajaModoPruebaCliente" class="p-3 bg-amber-50 rounded-xl border border-amber-300 text-xs flex items-center gap-3">
+          <div class="flex items-center gap-1.5 font-bold text-slate-900">
+            <i data-lucide="sliders" class="w-4 h-4 text-amber-600"></i>
+            <span>Muestreo:</span>
+          </div>
+          <select id="clientSelectCiclo" class="bg-white border border-slate-300 rounded px-2 py-1 text-xs font-bold outline-none text-slate-900">
+            <option value="1">1 min</option>
+            <option value="2">2 min</option>
+            <option value="3" selected>3 min</option>
+          </select>
+          <span id="clientCountdown" class="font-mono font-black text-amber-800 min-w-[36px]">--:--</span>
+          <button id="btnTogglePruebaCliente" class="btn-yellow text-xs py-1 px-2.5 font-bold">
+            Iniciar
+          </button>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <div id="iconoWifi" class="w-12 h-12 rounded-xl bg-slate-100 border border-slate-300 flex items-center justify-center text-slate-500">
+            <i data-lucide="wifi-off" class="w-6 h-6"></i>
+          </div>
+          <div class="text-right">
+            <span class="text-xs text-slate-500 block">Hardware ESP32</span>
+            <span id="textoEstadoConexion" class="text-sm font-black text-slate-600 uppercase tracking-wide">OFFLINE</span>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- TARJETAS DE MÉTRICAS EN TIEMPO REAL -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+      
+      <!-- Voltaje -->
+      <div class="card relative overflow-hidden group">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Voltaje RMS</span>
+          <div class="p-2 rounded-lg bg-amber-50 text-amber-600">
+            <i data-lucide="activity" class="w-5 h-5"></i>
+          </div>
+        </div>
+        <div class="flex items-baseline gap-2">
+          <span id="liveVoltaje" class="text-4xl font-extrabold text-slate-900">--</span>
+          <span class="text-lg font-bold text-amber-600">V</span>
+        </div>
+        <p class="text-xs text-slate-500 mt-2 flex items-center gap-1">
+          <span class="pulse-indicator"></span> Sensor ZMPT101B
+        </p>
+      </div>
+
+      <!-- Corriente -->
+      <div class="card relative overflow-hidden group">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Corriente RMS</span>
+          <div class="p-2 rounded-lg bg-amber-50 text-amber-600">
+            <i data-lucide="gauge" class="w-5 h-5"></i>
+          </div>
+        </div>
+        <div class="flex items-baseline gap-2">
+          <span id="liveCorriente" class="text-4xl font-extrabold text-slate-900">--</span>
+          <span class="text-lg font-bold text-amber-600">A</span>
+        </div>
+        <p class="text-xs text-slate-500 mt-2 flex items-center gap-1">
+          Sensor SCT-013 de corriente
+        </p>
+      </div>
+
+      <!-- Potencia Activa -->
+      <div class="card relative overflow-hidden group">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Potencia Actual</span>
+          <div class="p-2 rounded-lg bg-amber-50 text-amber-600">
+            <i data-lucide="flame" class="w-5 h-5"></i>
+          </div>
+        </div>
+        <div class="flex items-baseline gap-2">
+          <span id="livePotencia" class="text-4xl font-extrabold text-slate-900">--</span>
+          <span class="text-lg font-bold text-amber-600">W</span>
+        </div>
+        <p class="text-xs text-slate-500 mt-2">
+          Demanda de consumo en tiempo real
+        </p>
+      </div>
+
+      <!-- Energía Acumulada kWh -->
+      <div class="card card-highlight relative overflow-hidden bg-amber-50/50">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-xs font-bold uppercase tracking-wider text-amber-800">Energía Acumulada</span>
+          <div class="p-2 rounded-lg bg-yellow-400 text-black">
+            <i data-lucide="battery-charging" class="w-5 h-5"></i>
+          </div>
+        </div>
+        <div class="flex items-baseline gap-2">
+          <span id="liveEnergia" class="text-4xl font-black text-amber-700">--</span>
+          <span class="text-lg font-bold text-slate-800">kWh</span>
+        </div>
+        <p class="text-xs text-slate-600 mt-2">
+          Total persistido en ESP32
+        </p>
+      </div>
+
+    </div>
+
+    <!-- SECCIÓN: GRÁFICO DE CONSUMO Y ESTIMADO DE PAGO -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      
+      <!-- Gráfico de Telemetría -->
+      <div class="card lg:col-span-2">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">Consumo y Potencia Reciente</h2>
+            <p class="text-xs text-slate-500">Últimos registros reportados por el ESP32</p>
+          </div>
+          <button id="btnRefreshChart" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold px-3 py-1.5 rounded-lg border border-slate-300 flex items-center gap-1.5 transition">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Actualizar
+          </button>
+        </div>
+        <div class="h-64">
+          <canvas id="consumptionChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Estimado y Factura Vigente -->
+      <div class="card flex flex-col justify-between border-amber-300 bg-amber-50/20">
+        <div>
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-lg font-bold text-slate-900">Factura Vigente</h2>
+            <span id="facturaEstadoBadge" class="badge badge-yellow">PENDIENTE</span>
+          </div>
+
+          <div class="space-y-3 bg-white p-4 rounded-xl border border-slate-200 text-sm shadow-sm">
+            <div class="flex justify-between">
+              <span class="text-slate-500">Factura N°:</span>
+              <span id="facNumero" class="font-mono font-bold text-slate-900">--</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-slate-500">Periodo:</span>
+              <span id="facPeriodo" class="text-slate-800 font-medium">Actual</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-slate-500">Consumo Facturado:</span>
+              <span id="facConsumo" class="font-bold text-amber-700">0.00 kWh</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-slate-500">Vencimiento:</span>
+              <span id="facVencimiento" class="text-slate-700">--</span>
+            </div>
+            <div class="pt-3 border-t border-slate-200 flex justify-between items-baseline">
+              <span class="text-base font-bold text-slate-900">Total a Pagar:</span>
+              <span id="facTotal" class="text-2xl font-black text-amber-600">Bs. 0.00</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-6 space-y-2">
+          <button id="btnPagarFactura" class="w-full btn-yellow py-3 text-base flex items-center justify-center gap-2">
+            <i data-lucide="qr-code" class="w-5 h-5"></i>
+            <span>Pagar con QR en Línea</span>
+          </button>
+          <button id="btnEnviarFacturaEmail" class="w-full btn-outline-yellow py-2 text-xs font-bold flex items-center justify-center gap-2">
+            <i data-lucide="mail" class="w-4 h-4"></i>
+            <span>Enviar Factura a mi Correo</span>
+          </button>
+          <p class="text-[11px] text-slate-500 text-center mt-1">Pasarela Simple QR & Notificación Digital</p>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- HISTORIAL DE FACTURAS -->
+    <div class="card">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h2 class="text-lg font-bold text-slate-900">Historial de Facturas y Pagos</h2>
+          <p class="text-xs text-slate-500">Registro histórico de consumos y recibos</p>
+        </div>
+      </div>
+
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>Nro. Factura</th>
+              <th>Periodo</th>
+              <th>Consumo</th>
+              <th>Total</th>
+              <th>Estado</th>
+              <th>Emisión</th>
+              <th>Acción</th>
+            </tr>
+          </thead>
+          <tbody id="facturasTableBody">
+            <tr>
+              <td colspan="7" class="text-center py-6 text-slate-400">Cargando facturas...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- MODAL: PASARELA DE PAGO ONLINE CON QR -->
+  <div id="modalPasarelaPago" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="card bg-white max-w-md w-full border-slate-200 shadow-2xl p-6 text-center space-y-4">
+      <div class="flex justify-between items-center border-b border-slate-200 pb-3">
+        <h3 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+          <i data-lucide="qr-code" class="w-5 h-5 text-amber-500"></i>
+          Pasarela de Pago Online QR
+        </h3>
+        <button id="btnCloseModalPago" class="text-slate-400 hover:text-slate-700">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="space-y-1">
+        <p class="text-xs text-slate-500">Escanea el código QR con cualquier app bancaria</p>
+        <p class="text-2xl font-black text-amber-600" id="qrMontoDisplay">Bs. 0.00</p>
+        <p class="text-xs font-mono text-slate-500">Factura: <span id="qrFacturaDisplay" class="font-bold text-slate-800">--</span></p>
+      </div>
+
+      <!-- Contenedor del Código QR -->
+      <div class="flex justify-center p-4 bg-slate-50 rounded-2xl border-2 border-dashed border-amber-300">
+        <img id="qrImage" src="" alt="QR de Pago" class="w-52 h-52 rounded-lg shadow-sm bg-white p-2">
+      </div>
+
+      <div class="text-xs text-slate-500 space-y-1 bg-amber-50 p-3 rounded-lg border border-amber-200">
+        <p class="font-bold text-amber-900 flex items-center justify-center gap-1">
+          <i data-lucide="clock" class="w-3.5 h-3.5 text-amber-600"></i>
+          QR válido por 15 minutos
+        </p>
+        <p>Acepta: BCP, BNB, Banco Unión, Fie, Sol y transferencias Simple QR.</p>
+      </div>
+
+      <!-- Botón de Simulación / Confirmación de Pago -->
+      <div class="pt-2 flex flex-col gap-2">
+        <button id="btnConfirmarPagoQR" class="w-full btn-yellow py-2.5 font-bold flex items-center justify-center gap-2">
+          <i data-lucide="check-circle" class="w-4 h-4"></i>
+          <span>He completado la transferencia</span>
+        </button>
+        <button id="btnCancelarPagoQR" class="w-full py-2 text-xs text-slate-500 hover:text-slate-800 font-semibold">
+          Cancelar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- FOOTER -->
+  <footer class="border-t border-slate-200 py-6 text-center text-xs text-slate-500 bg-white">
+    <p>VATIO IoT &copy; 2026. Sistema de Monitoreo Eléctrico y Facturación Normalizada.</p>
+  </footer>
+
+  <script src="js/supabase-config.js"></script>
+  <script src="js/simulador-medidores.js"></script>
+  <script src="js/mail.js"></script>
+  <script src="js/client.js"></script>
+  <script>
+    lucide.createIcons();
+  </script>
+</body>
+</html>

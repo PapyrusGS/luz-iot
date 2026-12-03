@@ -1,0 +1,2276 @@
+#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
+#include <Adafruit_ADS1X15.h>
+
+#include <WiFi.h>
+#include <HTTPClient.h>
+#include <ArduinoJson.h>
+
+#include <Preferences.h>
+#include <time.h>
+#include <math.h>
+
+// =====================================================
+// SISTEMA IoT DE FACTURACION ELECTRICA
+// ESP32 + ADS1115 + SCT013 + ZMPT101B + LCD + RELE
+// =====================================================
+//
+// LCD:
+// SDA -> GPIO18
+// SCL -> GPIO19
+//
+// ADS1115:
+// SDA -> GPIO21
+// SCL -> GPIO22
+//
+// ADS A0 -> SCT013 + LM358
+// ADS A1 -> ZMPT101B
+//
+// RELE:
+// IN -> GPIO17
+//
+// =====================================================
+
+
+// =====================================================
+// WIFI
+// =====================================================
+
+const char* WIFI_SSID = "CUDY-EC5D";
+const char* WIFI_PASSWORD = "72505545";
+
+
+// =====================================================
+// SUPABASE (POSTGRESQL + REST)
+// =====================================================
+
+const char* SUPABASE_URL = "https://ectesvfpzdodtisjrbif.supabase.co";
+
+const char* SUPABASE_ANON_KEY =
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVjdGVzdmZwemRvZHRpc2pyYmlmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTM1NTY1MTksImV4cCI6MjEwOTEzMjUxOX0.cH3373wcN4KKwsG2jKG6fTZVRDYDOtHYZsXOEKGpLV4";
+
+// Identificador del medidor (clave primaria en la tabla medidores)
+const char* MEDIDOR_ID = "ELE-0417-LP";
+
+const unsigned long INTERVALO_SUPABASE = 10000;
+const unsigned long INTERVALO_CONTROL  = 5000;
+
+unsigned long ultimoEnvioSupabase = 0;
+unsigned long ultimoControlSupabase = 0;
+
+bool supabaseOK = false;
+
+
+// =====================================================
+// HORA BOLIVIA UTC-4
+// =====================================================
+
+const char* NTP_SERVER_1 = "pool.ntp.org";
+const char* NTP_SERVER_2 = "time.nist.gov";
+
+const long GMT_OFFSET_SEC = -4 * 3600;
+const int DAYLIGHT_OFFSET_SEC = 0;
+
+
+// =====================================================
+// I2C
+// =====================================================
+
+// LCD
+#define SDA_LCD 18
+#define SCL_LCD 19
+
+// ADS1115
+#define SDA_ADS 21
+#define SCL_ADS 22
+
+
+// =====================================================
+// LCD
+// =====================================================
+
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+
+
+// =====================================================
+// ADS1115
+// =====================================================
+
+Adafruit_ADS1115 ads;
+
+const int CANAL_SCT  = 0;
+const int CANAL_ZMPT = 1;
+
+const int NUM_MUESTRAS = 200;
+
+// GAIN_ONE = 0.125 mV/bit
+const float LSB_ADS = 0.000125;
+
+
+// =====================================================
+// ZMPT101B
+// =====================================================
+
+float CAL_ZMPT = 451.25;
+
+const float UMBRAL_VOLTAJE = 10.0;
+
+
+// =====================================================
+// SCT013 100A / 1V
+// =====================================================
+
+const float SCT_A_POR_V = 100.0;
+
+// Calibracion obtenida con pruebas
+float CAL_SCT = 4.11;
+
+
+// =====================================================
+// CORRECCION PROVISIONAL DE BAJA CORRIENTE
+// =====================================================
+//
+// Esto se usa de momento para cargas pequenas.
+//
+// Ejemplo:
+// cautin:
+// antes -> 0.125 A
+// corregido -> aproximadamente 0.260 A
+//
+// Cuando tengas pinza amperimetrica de referencia,
+// podemos volver a calibrar esto correctamente.
+// =====================================================
+
+const bool CORRECCION_BAJA_CORRIENTE = true;
+
+const float LIMITE_CORRECCION_MIN = 0.080;
+const float LIMITE_CORRECCION_MAX = 0.300;
+
+const float FACTOR_BAJA_CORRIENTE = 2.08;
+
+
+// =====================================================
+// UMBRAL DE CORRIENTE
+// =====================================================
+
+const float UMBRAL_CORRIENTE = 0.080;
+
+
+// =====================================================
+// VARIABLES ELECTRICAS
+// =====================================================
+
+float voltajeActual = 0.0;
+float corrienteActual = 0.0;
+
+float potenciaAparenteVA = 0.0;
+float potenciaActivaW = 0.0;
+
+
+// =====================================================
+// FACTOR DE POTENCIA
+// =====================================================
+//
+// Para:
+// foco
+// cautin resistivo
+// cafetera
+// calentador
+//
+// FP aproximadamente 1.
+//
+// =====================================================
+
+float FACTOR_POTENCIA = 1.00;
+
+
+// =====================================================
+// FILTROS
+// =====================================================
+
+float voltajeFiltrado = 0.0;
+float corrienteFiltrada = 0.0;
+
+const float ALPHA_V = 0.55;
+const float ALPHA_I = 0.45;
+
+
+// =====================================================
+// ENERGIA
+// =====================================================
+
+double energiaKWh = 0.0;
+
+unsigned long tiempoAnteriorEnergia = 0;
+
+
+// =====================================================
+// FACTURACION
+// =====================================================
+
+float TARIFA_BS_KWH = 1.00;
+
+double costoEnergiaBs = 0.0;
+double costoTotalBs = 0.0;
+double costoHoraBs = 0.0;
+
+
+// =====================================================
+// RELE
+// =====================================================
+
+#define PIN_RELE 17
+
+// true  = servicio conectado
+// false = servicio cortado
+bool servicioConectado = true;
+
+bool ordenCorte = false;
+bool ordenReconexion = false;
+
+bool corteConfirmado = false;
+
+
+// =====================================================
+// MEMORIA
+// =====================================================
+
+Preferences memoria;
+
+unsigned long ultimoGuardadoMemoria = 0;
+
+const unsigned long INTERVALO_GUARDADO = 60000;
+
+
+// =====================================================
+// LCD
+// =====================================================
+
+unsigned long ultimoCambioLCD = 0;
+const unsigned long INTERVALO_LCD = 3000;
+
+int paginaLCD = 0;
+
+bool mensajeTemporalActivo = false;
+unsigned long tiempoMensajeTemporal = 0;
+unsigned long duracionMensajeTemporal = 0;
+
+
+// =====================================================
+// WIFI
+// =====================================================
+
+unsigned long ultimoIntentoWiFi = 0;
+const unsigned long INTERVALO_WIFI = 10000;
+
+bool estadoWiFiAnterior = false;
+
+bool controlInicialSincronizado = false;
+bool ordenCorteAnterior = false;
+bool ordenReconexionAnterior = false;
+
+
+// =====================================================
+// SERIAL
+// =====================================================
+
+unsigned long ultimoSerial = 0;
+const unsigned long INTERVALO_SERIAL = 1000;
+
+
+// =====================================================
+// PROTOTIPOS
+// =====================================================
+
+float medirVoltaje();
+float medirCorriente();
+
+void medirSistema();
+void actualizarEnergia();
+void calcularFactura();
+
+void actualizarLCD();
+
+void iniciarWiFi();
+void revisarWiFi();
+
+bool enviarSupabase();
+void leerOrdenSupabase();
+
+void guardarEnergia();
+
+void mostrarMonitor();
+
+void conectarServicio();
+void cortarServicio();
+
+void activarRele();
+void desactivarRele();
+bool confirmarEstadoSupabase(const char* servicio, bool ordenCorteValor, bool ordenReconexionValor);
+
+void mostrarMensaje(
+  const char* linea1,
+  const char* linea2,
+  unsigned long tiempo
+);
+
+
+// =====================================================
+// SETUP
+// =====================================================
+
+void setup() {
+
+  Serial.begin(115200);
+
+  delay(500);
+
+
+  // ==================================================
+  // RELE
+  // ==================================================
+
+  // Estado inicial:
+  // servicio conectado para las pruebas
+  conectarServicio();
+
+
+  // ==================================================
+  // LCD
+  // ==================================================
+
+  Wire.begin(
+    SDA_LCD,
+    SCL_LCD,
+    100000
+  );
+
+  delay(300);
+
+  lcd.init();
+
+  delay(300);
+
+  lcd.backlight();
+
+  lcd.clear();
+
+  lcd.setCursor(0, 0);
+  lcd.print("SISTEMA DE");
+
+  lcd.setCursor(0, 1);
+  lcd.print("FACTURACION");
+
+  delay(1800);
+
+
+  // ==================================================
+  // ADS1115
+  // ==================================================
+
+  Wire1.begin(
+    SDA_ADS,
+    SCL_ADS,
+    100000
+  );
+
+  delay(300);
+
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.print("INICIANDO");
+  lcd.setCursor(0, 1);
+  lcd.print("ADS1115...");
+
+
+  if (!ads.begin(0x48, &Wire1)) {
+
+    Serial.println(
+      "ERROR ADS1115"
+    );
+
+    lcd.clear();
+
+    lcd.setCursor(0, 0);
+    lcd.print("ERROR ADS1115");
+
+    lcd.setCursor(0, 1);
+    lcd.print("REVISA CONEXION");
+
+    while (true) {
+      delay(100);
+    }
+  }
+
+
+  ads.setGain(GAIN_ONE);
+
+  ads.setDataRate(
+    RATE_ADS1115_860SPS
+  );
+
+
+  lcd.clear();
+
+  lcd.setCursor(2, 0);
+  lcd.print("ADS1115 OK");
+
+  lcd.setCursor(3, 1);
+  lcd.print("0x48");
+
+  delay(1000);
+
+
+  // ==================================================
+  // MEMORIA
+  // ==================================================
+
+  memoria.begin(
+    "medidor-iot",
+    false
+  );
+
+  energiaKWh =
+    memoria.getDouble(
+      "energia",
+      0.0
+    );
+
+
+  Serial.print(
+    "Energia recuperada: "
+  );
+
+  Serial.print(
+    energiaKWh,
+    6
+  );
+
+  Serial.println(
+    " kWh"
+  );
+
+
+  // ==================================================
+  // WIFI NO BLOQUEANTE
+  // ==================================================
+
+  iniciarWiFi();
+
+
+  lcd.clear();
+
+  lcd.setCursor(0, 0);
+  lcd.print("CONECTANDO WiFi");
+
+  lcd.setCursor(0, 1);
+  lcd.print("ESPERE...");
+
+  // Solo esperamos poco tiempo.
+  // El sistema continua midiendo aunque no conecte.
+
+  unsigned long inicio =
+    millis();
+
+  while (
+    WiFi.status() != WL_CONNECTED &&
+    millis() - inicio < 2000
+  ) {
+
+    delay(50);
+  }
+
+
+  if (
+    WiFi.status() ==
+    WL_CONNECTED
+  ) {
+
+    estadoWiFiAnterior = true;
+
+    lcd.clear();
+
+    lcd.setCursor(0, 0);
+    lcd.print("WiFi CONECTADO");
+
+    lcd.setCursor(1, 1);
+    lcd.print("SISTEMA LISTO");
+
+    configTime(
+      GMT_OFFSET_SEC,
+      DAYLIGHT_OFFSET_SEC,
+      NTP_SERVER_1,
+      NTP_SERVER_2
+    );
+
+  } else {
+
+    estadoWiFiAnterior = false;
+
+    lcd.clear();
+
+    lcd.setCursor(0, 0);
+    lcd.print("SIN INTERNET");
+
+    lcd.setCursor(2, 1);
+    lcd.print("MODO LOCAL");
+  }
+
+
+  delay(700);
+
+  lcd.clear();
+
+
+  // ==================================================
+  // TEMPORIZADORES
+  // ==================================================
+
+  tiempoAnteriorEnergia =
+    millis();
+
+  ultimoCambioLCD =
+    millis();
+
+  ultimoSerial =
+    millis();
+
+  ultimoEnvioSupabase =
+    millis();
+
+  ultimoControlSupabase =
+    millis();
+
+  ultimoGuardadoMemoria =
+    millis();
+}
+
+
+// =====================================================
+// LOOP
+// =====================================================
+
+void loop() {
+
+  // --------------------------------------------------
+  // MEDICIONES
+  // --------------------------------------------------
+
+  medirSistema();
+
+
+  // --------------------------------------------------
+  // ENERGIA
+  // --------------------------------------------------
+
+  actualizarEnergia();
+
+
+  // --------------------------------------------------
+  // FACTURACION
+  // --------------------------------------------------
+
+  calcularFactura();
+
+
+  // --------------------------------------------------
+  // CONFIRMACION FISICA DE CORTE
+  // --------------------------------------------------
+
+  if (!servicioConectado) {
+
+    if (
+      voltajeActual > UMBRAL_VOLTAJE &&
+      corrienteActual < UMBRAL_CORRIENTE
+    ) {
+
+      corteConfirmado = true;
+
+    } else {
+
+      corteConfirmado = false;
+    }
+
+  } else {
+
+    corteConfirmado = false;
+  }
+
+
+  // --------------------------------------------------
+  // LCD
+  // --------------------------------------------------
+
+  actualizarLCD();
+
+
+  // --------------------------------------------------
+  // SERIAL
+  // --------------------------------------------------
+
+  if (
+    millis() -
+    ultimoSerial >=
+    INTERVALO_SERIAL
+  ) {
+
+    ultimoSerial =
+      millis();
+
+    mostrarMonitor();
+  }
+
+
+  // --------------------------------------------------
+  // WIFI
+  // --------------------------------------------------
+
+  revisarWiFi();
+
+
+  // --------------------------------------------------
+  // LEER ORDEN DE SUPABASE
+  // --------------------------------------------------
+
+  if (
+    millis() -
+    ultimoControlSupabase >=
+    INTERVALO_CONTROL
+  ) {
+
+    ultimoControlSupabase =
+      millis();
+
+    leerOrdenSupabase();
+  }
+
+
+  // --------------------------------------------------
+  // ENVIAR DATOS
+  // --------------------------------------------------
+
+  if (
+    millis() -
+    ultimoEnvioSupabase >=
+    INTERVALO_SUPABASE
+  ) {
+
+    ultimoEnvioSupabase =
+      millis();
+
+    supabaseOK =
+      enviarSupabase();
+  }
+
+
+  // --------------------------------------------------
+  // GUARDAR ENERGIA
+  // --------------------------------------------------
+
+  guardarEnergia();
+
+
+  delay(50);
+}
+
+
+// =====================================================
+// MEDIR SISTEMA
+// =====================================================
+
+void medirSistema() {
+
+  // ==================================================
+  // VOLTAJE
+  // ==================================================
+
+  float nuevoVoltaje =
+    medirVoltaje();
+
+
+  if (
+    nuevoVoltaje <
+    UMBRAL_VOLTAJE
+  ) {
+
+    voltajeFiltrado = 0.0;
+
+  } else {
+
+    if (
+      voltajeFiltrado == 0.0
+    ) {
+
+      voltajeFiltrado =
+        nuevoVoltaje;
+
+    } else {
+
+      voltajeFiltrado =
+        (
+          ALPHA_V *
+          nuevoVoltaje
+        )
+        +
+        (
+          (1.0 - ALPHA_V) *
+          voltajeFiltrado
+        );
+    }
+  }
+
+
+  voltajeActual =
+    voltajeFiltrado;
+
+
+  // ==================================================
+  // CORRIENTE
+  // ==================================================
+
+  float nuevaCorriente =
+    medirCorriente();
+
+
+  if (
+    nuevaCorriente <
+    UMBRAL_CORRIENTE
+  ) {
+
+    corrienteFiltrada =
+      0.0;
+
+  } else {
+
+    if (
+      corrienteFiltrada == 0.0
+    ) {
+
+      corrienteFiltrada =
+        nuevaCorriente;
+
+    } else {
+
+      corrienteFiltrada =
+        (
+          ALPHA_I *
+          nuevaCorriente
+        )
+        +
+        (
+          (1.0 - ALPHA_I) *
+          corrienteFiltrada
+        );
+    }
+  }
+
+
+  corrienteActual =
+    corrienteFiltrada;
+
+
+  // ==================================================
+  // POTENCIA
+  // ==================================================
+
+  if (
+    voltajeActual >
+    UMBRAL_VOLTAJE &&
+    corrienteActual >
+    UMBRAL_CORRIENTE
+  ) {
+
+    potenciaAparenteVA =
+      voltajeActual *
+      corrienteActual;
+
+
+    potenciaActivaW =
+      potenciaAparenteVA *
+      FACTOR_POTENCIA;
+
+  } else {
+
+    potenciaAparenteVA =
+      0.0;
+
+    potenciaActivaW =
+      0.0;
+  }
+}
+
+
+// =====================================================
+// MEDIR VOLTAJE
+// =====================================================
+
+float medirVoltaje() {
+
+  double suma = 0.0;
+  double suma2 = 0.0;
+
+
+  for (
+    int n = 0;
+    n < NUM_MUESTRAS;
+    n++
+  ) {
+
+    int16_t adc =
+      ads.readADC_SingleEnded(
+        CANAL_ZMPT
+      );
+
+
+    float v =
+      adc *
+      LSB_ADS;
+
+
+    suma += v;
+
+    suma2 +=
+      (double)v *
+      (double)v;
+
+
+    yield();
+  }
+
+
+  double offset =
+    suma /
+    NUM_MUESTRAS;
+
+
+  double varianza =
+    (
+      suma2 /
+      NUM_MUESTRAS
+    )
+    -
+    (
+      offset *
+      offset
+    );
+
+
+  if (
+    varianza < 0.0
+  ) {
+
+    varianza = 0.0;
+  }
+
+
+  float vrmsSensor =
+    sqrt(varianza);
+
+
+  float voltaje =
+    vrmsSensor *
+    CAL_ZMPT;
+
+
+  if (
+    voltaje <
+    UMBRAL_VOLTAJE
+  ) {
+
+    voltaje = 0.0;
+  }
+
+
+  return voltaje;
+}
+
+
+// =====================================================
+// MEDIR CORRIENTE
+// =====================================================
+
+float medirCorriente() {
+
+  double suma = 0.0;
+  double suma2 = 0.0;
+
+
+  for (
+    int n = 0;
+    n < NUM_MUESTRAS;
+    n++
+  ) {
+
+    int16_t adc =
+      ads.readADC_SingleEnded(
+        CANAL_SCT
+      );
+
+
+    float v =
+      adc *
+      LSB_ADS;
+
+
+    suma += v;
+
+    suma2 +=
+      (double)v *
+      (double)v;
+
+
+    yield();
+  }
+
+
+  double offset =
+    suma /
+    NUM_MUESTRAS;
+
+
+  double varianza =
+    (
+      suma2 /
+      NUM_MUESTRAS
+    )
+    -
+    (
+      offset *
+      offset
+    );
+
+
+  if (
+    varianza < 0.0
+  ) {
+
+    varianza = 0.0;
+  }
+
+
+  float vrms =
+    sqrt(varianza);
+
+
+  // ==================================================
+  // CONVERSION SCT
+  // ==================================================
+  //
+  // IMPORTANTE:
+  // Ya NO restamos automaticamente ruidoSCTRMS.
+  //
+  // ==================================================
+
+  float corriente =
+    vrms *
+    SCT_A_POR_V *
+    CAL_SCT;
+
+
+  // ==================================================
+  // CORRECCION BAJA CORRIENTE
+  // ==================================================
+
+  if (
+    CORRECCION_BAJA_CORRIENTE &&
+    corriente >= LIMITE_CORRECCION_MIN &&
+    corriente <= LIMITE_CORRECCION_MAX
+  ) {
+
+    corriente *=
+      FACTOR_BAJA_CORRIENTE;
+  }
+
+
+  if (
+    corriente <
+    UMBRAL_CORRIENTE
+  ) {
+
+    corriente = 0.0;
+  }
+
+
+  return corriente;
+}
+
+
+// =====================================================
+// ENERGIA
+// =====================================================
+
+void actualizarEnergia() {
+
+  unsigned long ahora =
+    millis();
+
+
+  float segundos =
+    (
+      ahora -
+      tiempoAnteriorEnergia
+    )
+    /
+    1000.0;
+
+
+  tiempoAnteriorEnergia =
+    ahora;
+
+
+  if (
+    segundos <= 0.0 ||
+    segundos > 10.0
+  ) {
+
+    return;
+  }
+
+
+  double incrementoKWh =
+    (
+      potenciaActivaW /
+      1000.0
+    )
+    *
+    (
+      segundos /
+      3600.0
+    );
+
+
+  energiaKWh +=
+    incrementoKWh;
+}
+
+
+// =====================================================
+// FACTURACION
+// =====================================================
+
+void calcularFactura() {
+
+  costoEnergiaBs =
+    energiaKWh *
+    TARIFA_BS_KWH;
+
+
+  costoHoraBs =
+    (
+      potenciaActivaW /
+      1000.0
+    )
+    *
+    TARIFA_BS_KWH;
+
+
+  costoTotalBs =
+    costoEnergiaBs;
+}
+
+
+// =====================================================
+// CONTROL DEL RELE
+// =====================================================
+
+void activarRele() {
+
+  pinMode(
+    PIN_RELE,
+    OUTPUT
+  );
+
+  digitalWrite(
+    PIN_RELE,
+    LOW
+  );
+}
+
+
+void desactivarRele() {
+
+  pinMode(
+    PIN_RELE,
+    INPUT
+  );
+}
+
+
+// =====================================================
+// CONECTAR SERVICIO
+// =====================================================
+
+void conectarServicio() {
+
+  desactivarRele();
+
+  servicioConectado = true;
+
+  ordenCorte = false;
+
+  ordenReconexion = false;
+
+  corteConfirmado = false;
+
+
+  Serial.println(
+    "[RELE] SERVICIO CONECTADO"
+  );
+}
+
+
+// =====================================================
+// CORTAR SERVICIO
+// =====================================================
+
+void cortarServicio() {
+
+  activarRele();
+
+  servicioConectado = false;
+
+
+  Serial.println(
+    "[RELE] SERVICIO SUSPENDIDO"
+  );
+}
+
+
+// =====================================================
+// LCD
+// =====================================================
+
+void actualizarLCD() {
+
+  if (
+    mensajeTemporalActivo
+  ) {
+
+    if (
+      millis() -
+      tiempoMensajeTemporal <
+      duracionMensajeTemporal
+    ) {
+
+      return;
+
+    } else {
+
+      mensajeTemporalActivo =
+        false;
+
+      lcd.clear();
+    }
+  }
+
+  // ==================================================
+  // LCD 16x2: MOSTRAR TODO SIN CAMBIAR DE PAGINA
+  // ==================================================
+  //
+  // LINEA 1:
+  // V:220.5 I:0.420
+  //
+  // LINEA 2:
+  // P:92.4 E:0.1234
+  //
+  // ==================================================
+
+  lcd.setCursor(
+    0,
+    0
+  );
+
+  lcd.print(
+    "V:"
+  );
+
+  lcd.print(
+    voltajeActual,
+    1
+  );
+
+  lcd.print(
+    " I:"
+  );
+
+  lcd.print(
+    corrienteActual,
+    3
+  );
+
+  lcd.print(
+    " "
+  );
+
+
+  lcd.setCursor(
+    0,
+    1
+  );
+
+  lcd.print(
+    "P:"
+  );
+
+  lcd.print(
+    potenciaActivaW,
+    1
+  );
+
+  lcd.print(
+    " E:"
+  );
+
+  lcd.print(
+    energiaKWh,
+    4
+  );
+
+  lcd.print(
+    " "
+  );
+}
+
+
+// =====================================================
+// MENSAJE TEMPORAL LCD
+// =====================================================
+
+void mostrarMensaje(
+  const char* linea1,
+  const char* linea2,
+  unsigned long tiempo
+) {
+
+  lcd.clear();
+
+  lcd.setCursor(0, 0);
+  lcd.print(linea1);
+
+  lcd.setCursor(0, 1);
+  lcd.print(linea2);
+
+  mensajeTemporalActivo =
+    true;
+
+  tiempoMensajeTemporal =
+    millis();
+
+  duracionMensajeTemporal =
+    tiempo;
+}
+
+
+// =====================================================
+// WIFI
+// =====================================================
+
+void iniciarWiFi() {
+
+  WiFi.mode(
+    WIFI_STA
+  );
+
+  WiFi.begin(
+    WIFI_SSID,
+    WIFI_PASSWORD
+  );
+
+  ultimoIntentoWiFi =
+    millis();
+}
+
+
+// =====================================================
+// REVISAR WIFI
+// =====================================================
+
+void revisarWiFi() {
+
+  bool conectado =
+    (
+      WiFi.status() ==
+      WL_CONNECTED
+    );
+
+
+  // Conexion recuperada
+
+  if (
+    conectado &&
+    !estadoWiFiAnterior
+  ) {
+
+    estadoWiFiAnterior =
+      true;
+
+
+    Serial.println(
+      "[WiFi] CONECTADO"
+    );
+
+
+    Serial.print(
+      "[WiFi] IP: "
+    );
+
+    Serial.println(
+      WiFi.localIP()
+    );
+
+
+    configTime(
+      GMT_OFFSET_SEC,
+      DAYLIGHT_OFFSET_SEC,
+      NTP_SERVER_1,
+      NTP_SERVER_2
+    );
+
+
+    mostrarMensaje(
+      "WiFi CONECTADO",
+      "DATOS ONLINE",
+      700
+    );
+  }
+
+
+  // Conexion perdida
+
+  if (
+    !conectado &&
+    estadoWiFiAnterior
+  ) {
+
+    estadoWiFiAnterior =
+      false;
+
+    supabaseOK =
+      false;
+
+
+    Serial.println(
+      "[WiFi] DESCONECTADO"
+    );
+
+
+    mostrarMensaje(
+      "SIN INTERNET",
+      "MODO LOCAL",
+      700
+    );
+  }
+
+
+  // Reconexion
+
+  if (
+    !conectado &&
+    millis() -
+    ultimoIntentoWiFi >=
+    INTERVALO_WIFI
+  ) {
+
+    ultimoIntentoWiFi =
+      millis();
+
+
+    Serial.println(
+      "[WiFi] Reintentando..."
+    );
+
+
+    WiFi.disconnect();
+
+    WiFi.begin(
+      WIFI_SSID,
+      WIFI_PASSWORD
+    );
+  }
+}
+
+
+// =====================================================
+// TIMESTAMP
+// =====================================================
+
+unsigned long long obtenerTimestampMs() {
+
+  time_t ahora;
+
+  time(&ahora);
+
+
+  if (
+    ahora <
+    100000
+  ) {
+
+    return
+      (unsigned long long)
+      millis();
+  }
+
+
+  return
+    (
+      (unsigned long long)
+      ahora
+    )
+    *
+    1000ULL;
+}
+
+
+// =====================================================
+// TIMESTAMP ISO 8601 (para columnas TIMESTAMPTZ)
+// =====================================================
+
+String obtenerTimestampISO() {
+
+  time_t ahora;
+
+  time(&ahora);
+
+
+  if (
+    ahora <
+    100000
+  ) {
+
+    return String("");
+  }
+
+
+  struct tm tiempoUTC;
+
+  gmtime_r(
+    &ahora,
+    &tiempoUTC
+  );
+
+
+  char buffer[25];
+
+  strftime(
+    buffer,
+    sizeof(buffer),
+    "%Y-%m-%dT%H:%M:%SZ",
+    &tiempoUTC
+  );
+
+
+  return String(buffer);
+}
+
+
+// =====================================================
+// ENVIAR A SUPABASE
+// =====================================================
+
+bool enviarSupabase() {
+
+  if (
+    WiFi.status() !=
+    WL_CONNECTED
+  ) {
+
+    return false;
+  }
+
+
+  HTTPClient http;
+
+  http.setTimeout(
+    1500
+  );
+
+
+  String url =
+    String(SUPABASE_URL) +
+    "/rest/v1/lecturas";
+
+
+  if (
+    !http.begin(url)
+  ) {
+
+    return false;
+  }
+
+
+  http.addHeader(
+    "Content-Type",
+    "application/json"
+  );
+
+  http.addHeader(
+    "apikey",
+    SUPABASE_ANON_KEY
+  );
+
+  http.addHeader(
+    "Authorization",
+    String("Bearer ") +
+    SUPABASE_ANON_KEY
+  );
+
+  http.addHeader(
+    "Prefer",
+    "return=minimal"
+  );
+
+
+  // --------------------------------------------------
+  // CUERPO JSON: una fila de la tabla "lecturas"
+  // --------------------------------------------------
+
+  String json = "{";
+
+  json += "\"medidor_id\":\"" +
+    String(MEDIDOR_ID) +
+    "\",";
+
+  json += "\"corriente\":" +
+    String(corrienteActual, 3) +
+    ",";
+
+  json += "\"potencia\":" +
+    String(potenciaActivaW, 2) +
+    ",";
+
+  json += "\"energia_kwh\":" +
+    String(energiaKWh, 4) +
+    ",";
+
+  json += "\"voltaje\":" +
+    String(voltajeActual, 2) +
+    ",";
+
+  json += "\"frecuencia\":50.0,";
+
+  json += "\"factor_potencia\":" +
+    String(FACTOR_POTENCIA, 2) +
+    ",";
+
+  json += "\"timestamp\":" +
+    String(obtenerTimestampMs());
+
+  json += "}";
+
+
+  int codigoHTTP =
+    http.POST(
+      json
+    );
+
+
+  bool correcto =
+    (
+      codigoHTTP >= 200 &&
+      codigoHTTP < 300
+    );
+
+
+  if (
+    correcto
+  ) {
+
+    Serial.print(
+      "[Supabase] OK HTTP "
+    );
+
+    Serial.println(
+      codigoHTTP
+    );
+
+  } else {
+
+    Serial.print(
+      "[Supabase] ERROR HTTP "
+    );
+
+    Serial.println(
+      codigoHTTP
+    );
+
+    if (
+      codigoHTTP > 0
+    ) {
+
+      Serial.println(
+        http.getString()
+      );
+    }
+  }
+
+
+  http.end();
+
+  return correcto;
+}
+
+
+
+// =====================================================
+// CONFIRMAR ESTADO DEL SERVICIO EN SUPABASE
+// =====================================================
+
+bool confirmarEstadoSupabase(
+  const char* servicio,
+  bool ordenCorteValor,
+  bool ordenReconexionValor
+) {
+
+  if (
+    WiFi.status() !=
+    WL_CONNECTED
+  ) {
+    return false;
+  }
+
+  HTTPClient http;
+
+  http.setTimeout(
+    2500
+  );
+
+  String url =
+    String(SUPABASE_URL) +
+    "/rest/v1/control_servicio?medidor_id=eq." +
+    String(MEDIDOR_ID);
+
+  bool suspendido =
+    String(servicio) ==
+    "SUSPENDIDO";
+
+  if (
+    !http.begin(url)
+  ) {
+    return false;
+  }
+
+  http.addHeader(
+    "Content-Type",
+    "application/json"
+  );
+
+  http.addHeader(
+    "apikey",
+    SUPABASE_ANON_KEY
+  );
+
+  http.addHeader(
+    "Authorization",
+    String("Bearer ") +
+    SUPABASE_ANON_KEY
+  );
+
+  http.addHeader(
+    "Prefer",
+    "return=minimal"
+  );
+
+
+  // --------------------------------------------------
+  // CUERPO JSON: actualizar fila de control_servicio
+  // --------------------------------------------------
+
+  String json = "{";
+
+  json += "\"servicio\":\"" +
+    String(servicio) +
+    "\",";
+
+  json += "\"orden_corte\":" +
+    String(
+      ordenCorteValor ?
+      "true" :
+      "false"
+    ) +
+    ",";
+
+  json += "\"orden_reconexion\":" +
+    String(
+      ordenReconexionValor ?
+      "true" :
+      "false"
+    );
+
+  if (
+    suspendido
+  ) {
+
+    String iso =
+      obtenerTimestampISO();
+
+    if (
+      iso.length() > 0
+    ) {
+
+      json +=
+        ",\"fecha_ultimo_corte\":\"" +
+        iso +
+        "\"";
+    }
+  }
+
+  json += "}";
+
+  int codigoHTTP =
+    http.sendRequest(
+      "PATCH",
+      json
+    );
+
+  bool correcto =
+    (
+      codigoHTTP >= 200 &&
+      codigoHTTP < 300
+    );
+
+  if (
+    correcto
+  ) {
+    Serial.print(
+      "[CONTROL] Estado confirmado: "
+    );
+
+    Serial.println(
+      servicio
+    );
+  } else {
+    Serial.print(
+      "[CONTROL] Error confirmando estado HTTP "
+    );
+
+    Serial.println(
+      codigoHTTP
+    );
+
+    if (
+      codigoHTTP > 0
+    ) {
+      Serial.println(
+        http.getString()
+      );
+    }
+  }
+
+  http.end();
+
+  return correcto;
+}
+
+
+// =====================================================
+// LEER ORDEN CORTE / RECONEXION SUPABASE
+// =====================================================
+//
+// Fila esperada en la tabla control_servicio:
+//
+// medidor_id        text
+// servicio          text
+// orden_corte       boolean
+// orden_reconexion  boolean
+//
+// =====================================================
+
+void leerOrdenSupabase() {
+
+  if (
+    WiFi.status() !=
+    WL_CONNECTED
+  ) {
+    return;
+  }
+
+  HTTPClient http;
+
+  http.setTimeout(
+    2500
+  );
+
+  String url =
+    String(SUPABASE_URL) +
+    "/rest/v1/control_servicio?medidor_id=eq." +
+    String(MEDIDOR_ID) +
+    "&select=servicio,orden_corte,orden_reconexion";
+
+  if (
+    !http.begin(url)
+  ) {
+    return;
+  }
+
+  http.addHeader(
+    "apikey",
+    SUPABASE_ANON_KEY
+  );
+
+  http.addHeader(
+    "Authorization",
+    String("Bearer ") +
+    SUPABASE_ANON_KEY
+  );
+
+  http.addHeader(
+    "Accept",
+    "application/json"
+  );
+
+  int codigoHTTP =
+    http.GET();
+
+  if (
+    codigoHTTP != 200
+  ) {
+
+    Serial.print(
+      "[CONTROL] HTTP "
+    );
+
+    Serial.println(
+      codigoHTTP
+    );
+
+    http.end();
+
+    return;
+  }
+
+  String respuesta =
+    http.getString();
+
+  http.end();
+
+  DynamicJsonDocument doc(
+    1024
+  );
+
+  DeserializationError error =
+    deserializeJson(
+      doc,
+      respuesta
+    );
+
+  if (
+    error
+  ) {
+
+    Serial.println(
+      "[CONTROL] Error JSON"
+    );
+
+    return;
+  }
+
+  JsonArray filas =
+    doc.as<JsonArray>();
+
+  if (
+    filas.isNull() ||
+    filas.size() == 0
+  ) {
+
+    Serial.println(
+      "[CONTROL] Sin datos de control"
+    );
+
+    return;
+  }
+
+  JsonObject fila =
+    filas[0].as<JsonObject>();
+
+  bool nuevaOrdenCorte =
+    false;
+
+  bool nuevaOrdenReconexion =
+    false;
+
+  if (
+    fila["orden_corte"].is<bool>()
+  ) {
+
+    nuevaOrdenCorte =
+      fila["orden_corte"];
+  }
+
+  if (
+    fila["orden_reconexion"].is<bool>()
+  ) {
+
+    nuevaOrdenReconexion =
+      fila["orden_reconexion"];
+  }
+
+  // --------------------------------------------------
+  // PRIMERA SINCRONIZACION
+  // --------------------------------------------------
+  // Si quedó una orden vieja en Supabase de una prueba
+  // anterior, NO accionamos el relé al encender.
+  // Se deja el servicio ACTIVO y se limpian las órdenes.
+  // --------------------------------------------------
+
+  if (
+    !controlInicialSincronizado
+  ) {
+
+    controlInicialSincronizado =
+      true;
+
+    ordenCorteAnterior =
+      false;
+
+    ordenReconexionAnterior =
+      false;
+
+    servicioConectado =
+      true;
+
+    desactivarRele();
+
+    confirmarEstadoSupabase(
+      "ACTIVO",
+      false,
+      false
+    );
+
+    Serial.println(
+      "[CONTROL] Inicio limpio: servicio ACTIVO"
+    );
+
+    return;
+  }
+
+  // --------------------------------------------------
+  // CORTE: solo cuando aparece una orden nueva
+  // --------------------------------------------------
+
+  if (
+    nuevaOrdenCorte &&
+    !ordenCorteAnterior
+  ) {
+
+    ordenCorteAnterior =
+      true;
+
+    ordenReconexionAnterior =
+      nuevaOrdenReconexion;
+
+    ordenCorte =
+      true;
+
+    ordenReconexion =
+      false;
+
+    if (
+      servicioConectado
+    ) {
+
+      cortarServicio();
+
+      mostrarMensaje(
+        "SERVICIO",
+        "SUSPENDIDO",
+        1200
+      );
+    }
+
+    confirmarEstadoSupabase(
+      "SUSPENDIDO",
+      false,
+      false
+    );
+
+    return;
+  }
+
+  // --------------------------------------------------
+  // RECONEXION: solo cuando aparece una orden nueva
+  // --------------------------------------------------
+
+  if (
+    nuevaOrdenReconexion &&
+    !ordenReconexionAnterior
+  ) {
+
+    ordenReconexionAnterior =
+      true;
+
+    ordenCorteAnterior =
+      nuevaOrdenCorte;
+
+    ordenCorte =
+      false;
+
+    ordenReconexion =
+      true;
+
+    if (
+      !servicioConectado
+    ) {
+
+      conectarServicio();
+
+      mostrarMensaje(
+        "SERVICIO",
+        "RESTABLECIDO",
+        1200
+      );
+    }
+
+    confirmarEstadoSupabase(
+      "ACTIVO",
+      false,
+      false
+    );
+
+    return;
+  }
+
+  ordenCorteAnterior =
+    nuevaOrdenCorte;
+
+  ordenReconexionAnterior =
+    nuevaOrdenReconexion;
+}
+
+
+// =====================================================
+// GUARDAR ENERGIA
+// =====================================================
+
+void guardarEnergia() {
+
+  if (
+    millis() -
+    ultimoGuardadoMemoria <
+    INTERVALO_GUARDADO
+  ) {
+
+    return;
+  }
+
+
+  ultimoGuardadoMemoria =
+    millis();
+
+
+  memoria.putDouble(
+    "energia",
+    energiaKWh
+  );
+
+
+  Serial.println(
+    "[MEMORIA] Energia guardada"
+  );
+}
+
+
+// =====================================================
+// MONITOR SERIAL
+// =====================================================
+
+void mostrarMonitor() {
+
+  Serial.println();
+
+  Serial.println(
+    "========================================"
+  );
+
+  Serial.println(
+    " MEDIDOR ELECTRICO IoT"
+  );
+
+  Serial.println(
+    "========================================"
+  );
+
+
+  Serial.print(
+    "Voltaje            : "
+  );
+
+  Serial.print(
+    voltajeActual,
+    1
+  );
+
+  Serial.println(
+    " V"
+  );
+
+
+  Serial.print(
+    "Corriente          : "
+  );
+
+  Serial.print(
+    corrienteActual,
+    3
+  );
+
+  Serial.println(
+    " A"
+  );
+
+
+  Serial.print(
+    "Corriente          : "
+  );
+
+  Serial.print(
+    corrienteActual *
+    1000.0,
+    0
+  );
+
+  Serial.println(
+    " mA"
+  );
+
+
+  Serial.print(
+    "Potencia aparente  : "
+  );
+
+  Serial.print(
+    potenciaAparenteVA,
+    1
+  );
+
+  Serial.println(
+    " VA"
+  );
+
+
+  Serial.print(
+    "Potencia activa    : "
+  );
+
+  Serial.print(
+    potenciaActivaW,
+    1
+  );
+
+  Serial.println(
+    " W"
+  );
+
+
+  Serial.print(
+    "Energia acumulada  : "
+  );
+
+  Serial.print(
+    energiaKWh,
+    6
+  );
+
+  Serial.println(
+    " kWh"
+  );
+
+
+  Serial.print(
+    "Costo estimado     : Bs "
+  );
+
+  Serial.println(
+    costoTotalBs,
+    4
+  );
+
+
+  Serial.print(
+    "Costo por hora     : Bs "
+  );
+
+  Serial.print(
+    costoHoraBs,
+    4
+  );
+
+  Serial.println(
+    "/h"
+  );
+
+
+  Serial.println(
+    "----------------------------------------"
+  );
+
+
+  Serial.print(
+    "Servicio           : "
+  );
+
+  if (
+    servicioConectado
+  ) {
+
+    Serial.println(
+      "ACTIVO"
+    );
+
+  } else {
+
+    Serial.println(
+      "SUSPENDIDO"
+    );
+  }
+
+
+  Serial.print(
+    "Orden corte        : "
+  );
+
+  Serial.println(
+    ordenCorte ?
+    "SI" :
+    "NO"
+  );
+
+
+  Serial.print(
+    "Corte confirmado   : "
+  );
+
+  Serial.println(
+    corteConfirmado ?
+    "SI" :
+    "NO"
+  );
+
+
+  Serial.print(
+    "WiFi               : "
+  );
+
+  Serial.println(
+    WiFi.status() ==
+    WL_CONNECTED ?
+    "CONECTADO" :
+    "DESCONECTADO"
+  );
+
+
+  Serial.print(
+    "Supabase           : "
+  );
+
+  Serial.println(
+    supabaseOK ?
+    "OK" :
+    "--"
+  );
+
+
+  Serial.println(
+    "========================================"
+  );
+}

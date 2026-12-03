@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Panel Administrativo | VATIO IoT</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Supabase JS -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- Iconos Lucide -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col font-sans">
+
+  <!-- TOPBAR ADMIN -->
+  <header class="border-b border-slate-300 bg-white sticky top-0 z-50 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex items-center justify-between h-16">
+        <!-- Brand -->
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-yellow-400 text-black flex items-center justify-center font-black shadow-md shadow-yellow-400/20">
+            <i data-lucide="shield-check" class="w-6 h-6 stroke-[2.5]"></i>
+          </div>
+          <div>
+            <span class="text-xl font-black text-slate-950">VATIO <span class="text-amber-600">ADMIN</span></span>
+          </div>
+        </div>
+
+        <!-- Acciones Usuario -->
+        <div class="flex items-center gap-4">
+          <span id="adminName" class="text-xs text-slate-900 font-extrabold hidden sm:inline-block">Administrador</span>
+          <button id="btnAdminLogout" class="px-3 py-1.5 rounded-lg border-2 border-slate-300 text-slate-900 hover:text-amber-700 hover:border-amber-400 hover:bg-amber-50 transition text-xs font-bold flex items-center gap-2">
+            <i data-lucide="log-out" class="w-4 h-4"></i>
+            <span>Cerrar Sesión</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+    
+    <!-- STATS OVERVIEW -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="card p-5">
+        <p class="text-xs font-black text-slate-700 uppercase tracking-wider">Medidores Registrados</p>
+        <p id="totalMedidores" class="text-3xl font-black text-slate-950 mt-1">--</p>
+        <p class="text-xs text-slate-700 font-semibold mt-2 flex items-center gap-1">
+          <i data-lucide="cpu" class="w-4 h-4 text-amber-600"></i> ESP32 Activos
+        </p>
+      </div>
+
+      <div class="card p-5">
+        <p class="text-xs font-black text-slate-700 uppercase tracking-wider">Suministros Totales</p>
+        <p id="totalSuministros" class="text-3xl font-black text-amber-600 mt-1">--</p>
+        <p class="text-xs text-slate-700 font-semibold mt-2">Hogares e industrias</p>
+      </div>
+
+      <div class="card p-5">
+        <p class="text-xs font-black text-slate-700 uppercase tracking-wider">Facturas Pendientes</p>
+        <p id="totalFacturasPendientes" class="text-3xl font-black text-amber-600 mt-1">--</p>
+        <p class="text-xs text-slate-700 font-semibold mt-2">Por recaudar</p>
+      </div>
+
+      <div class="card p-5">
+        <p class="text-xs font-black text-slate-700 uppercase tracking-wider">Tarifa Base RES-01</p>
+        <p id="tarifaBase" class="text-3xl font-black text-slate-950 mt-1">Bs. 0.85</p>
+        <p class="text-xs text-slate-700 font-semibold mt-2">Por cada kWh consumido</p>
+      </div>
+    </div>
+
+    <!-- PESTAÑAS DE ADMINISTRACIÓN -->
+    <div class="flex border-b-2 border-slate-300 gap-4 text-sm font-extrabold overflow-x-auto">
+      <button id="tabMedidores" class="pb-3 text-amber-700 border-b-4 border-amber-500 flex items-center gap-2 whitespace-nowrap">
+        <i data-lucide="activity" class="w-4 h-4"></i> Medidores y Telemetría
+      </button>
+      <button id="tabFacturacion" class="pb-3 text-slate-700 hover:text-slate-950 flex items-center gap-2 whitespace-nowrap">
+        <i data-lucide="receipt" class="w-4 h-4"></i> Facturación & Cobros
+      </button>
+      <button id="tabUsuarios" class="pb-3 text-slate-700 hover:text-slate-950 flex items-center gap-2 whitespace-nowrap">
+        <i data-lucide="users" class="w-4 h-4"></i> Clientes & Usuarios
+      </button>
+      <button id="tabReportes" class="pb-3 text-slate-700 hover:text-slate-950 flex items-center gap-2 whitespace-nowrap border-b-4 border-transparent transition">
+        <i data-lucide="file-text" class="w-4 h-4"></i> Reportes & Auditoría IoT
+      </button>
+    </div>
+
+    <!-- SECCIÓN 1: MEDIDORES Y TELEMETRÍA -->
+    <div id="sectionMedidores" class="space-y-6">
+
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-xl font-black text-slate-950">Medidores IoT Registrados</h2>
+          <p class="text-xs text-slate-700 font-medium">Gestión de conectividad y telemetría de medidores</p>
+        </div>
+        <button id="btnNuevoMedidorDirecto" class="btn-yellow text-xs font-extrabold">
+          <i data-lucide="plus" class="w-4 h-4"></i> Nuevo Medidor
+        </button>
+      </div>
+
+      <!-- Tabla de Medidores -->
+      <div class="card">
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>ID Medidor</th>
+                <th>Suministro</th>
+                <th>Hardware</th>
+                <th>Marca y Modelo</th>
+                <th>Frecuencia de Lectura</th>
+                <th>Diagnóstico</th>
+              </tr>
+            </thead>
+            <tbody id="medidoresTableBody">
+              <tr>
+                <td colspan="6" class="text-center py-6 text-slate-600 font-medium">Cargando medidores...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ÚLTIMAS TELEMETRÍAS GENERALES -->
+      <div class="card">
+        <h3 class="text-base font-black text-slate-950 mb-3 flex items-center gap-2">
+          <i data-lucide="radio" class="w-4 h-4 text-amber-600"></i> Registro de Telemetría Global Reciente
+        </h3>
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>Fecha/Hora</th>
+                <th>Medidor</th>
+                <th>Suministro</th>
+                <th>Voltaje</th>
+                <th>Corriente</th>
+                <th>Potencia</th>
+                <th>Energía Acum.</th>
+              </tr>
+            </thead>
+            <tbody id="globalReadingsTableBody">
+              <tr>
+                <td colspan="7" class="text-center py-6 text-slate-600 font-medium">Cargando telemetría...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- SECCIÓN 2: FACTURACIÓN -->
+    <div id="sectionFacturacion" class="hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-xl font-black text-slate-950">Generación de Facturas y Notificaciones</h2>
+          <p class="text-xs text-slate-700 font-medium">Facturación automática mensual programada cada 1° de mes (00:05 AM) con despacho por correo</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button id="btnNotificarRecordatorios" class="btn-outline-yellow text-xs font-bold flex items-center gap-1.5 text-amber-800 border-amber-300 hover:bg-amber-50" title="Envía recordatorios de pago por correo a suministros con deuda pendiente">
+            <i data-lucide="bell-ring" class="w-4 h-4 text-amber-600"></i> Recordatorios de Pago
+          </button>
+          <button id="btnEnviarFacturasMasivas" class="btn-outline-yellow text-xs font-bold flex items-center gap-1.5" title="Enviar duplicados digitales por correo a todos los usuarios">
+            <i data-lucide="mail" class="w-4 h-4 text-amber-600"></i> Enviar Facturas Masivas
+          </button>
+          <button id="btnEjecutarFacturacionAuto" class="btn-outline-yellow text-xs font-bold flex items-center gap-1.5" title="Genera facturas para todos los suministros correspondientes al mes anterior">
+            <i data-lucide="play-circle" class="w-4 h-4 text-amber-600"></i> Ejecutar Facturación
+          </button>
+          <button id="btnNuevaFacturaModal" class="btn-yellow text-xs font-extrabold">
+            <i data-lucide="file-plus" class="w-4 h-4"></i> Factura Manual
+          </button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>N° Factura</th>
+                <th>Suministro</th>
+                <th>Periodo</th>
+                <th>Consumo kWh</th>
+                <th>Total Bs.</th>
+                <th>Estado</th>
+                <th>Acción</th>
+              </tr>
+            </thead>
+            <tbody id="adminFacturasTableBody">
+              <tr>
+                <td colspan="7" class="text-center py-6 text-slate-600 font-medium">Cargando facturas...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- SECCIÓN 3: USUARIOS -->
+    <div id="sectionUsuarios" class="hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-xl font-black text-slate-950">Padrón de Clientes</h2>
+          <p class="text-xs text-slate-700 font-medium">Usuarios registrados con acceso al portal</p>
+        </div>
+        <button id="btnNuevoUsuarioModal" class="btn-yellow text-xs font-extrabold">
+          <i data-lucide="user-plus" class="w-4 h-4"></i> Crear Cliente
+        </button>
+      </div>
+
+      <div class="card">
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Nombre Completo</th>
+                <th>CI</th>
+                <th>Usuario</th>
+                <th>Rol</th>
+                <th>Estado</th>
+              </tr>
+            </thead>
+            <tbody id="adminUsuariosTableBody">
+              <tr>
+                <td colspan="6" class="text-center py-6 text-slate-600 font-medium">Cargando usuarios...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- SECCIÓN 4: REPORTES Y AUDITORÍA IoT -->
+    <div id="sectionReportes" class="hidden space-y-6">
+      
+      <!-- Encabezado con Acciones de Descarga -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-xl font-black text-slate-950 flex items-center gap-2">
+            <i data-lucide="activity" class="w-6 h-6 text-amber-600"></i>
+            Auditoría de Conectividad ESP32
+          </h2>
+          <p class="text-xs text-slate-700 font-medium">Registro cronológico de conexiones y desconexiones del microcontrolador</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button id="btnLimpiarReportes" class="btn-outline-yellow text-xs font-bold flex items-center gap-1.5 text-slate-600 border-slate-300" title="Reiniciar bitácora">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Limpiar
+          </button>
+          <button id="btnImprimirReporte" class="btn-outline-yellow text-xs font-bold flex items-center gap-1.5" title="Imprimir informe de auditoría">
+            <i data-lucide="printer" class="w-3.5 h-3.5 text-amber-600"></i> Imprimir Informe
+          </button>
+          <button id="btnExportarCSV" class="btn-yellow text-xs font-black flex items-center gap-1.5 shadow-sm" title="Descargar datos en formato CSV">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i> Exportar CSV
+          </button>
+        </div>
+      </div>
+
+      <!-- Filtros de Auditoría -->
+      <div class="card p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-50 border-slate-300">
+        <div class="flex flex-wrap items-center gap-3 flex-1">
+          <div class="flex items-center gap-2">
+            <label class="text-xs font-bold text-slate-700">Medidor:</label>
+            <select id="filtroReporteMedidor" class="form-input text-xs font-bold py-1.5 px-2 bg-white">
+              <option value="TODOS">Todos los medidores</option>
+              <option value="ELE-0417-LP">ELE-0417-LP</option>
+              <option value="ELE-0982-LP">ELE-0982-LP</option>
+              <option value="ELE-1103-LP">ELE-1103-LP</option>
+            </select>
+          </div>
+          <div class="flex items-center gap-2">
+            <label class="text-xs font-bold text-slate-700">Tipo de Evento:</label>
+            <select id="filtroReporteTipo" class="form-input text-xs font-bold py-1.5 px-2 bg-white">
+              <option value="TODOS">Todos los eventos</option>
+              <option value="CONECTADO">Conectado</option>
+              <option value="DESCONECTADO">Desconectado</option>
+            </select>
+          </div>
+        </div>
+        <div class="w-full md:w-64">
+          <input type="text" id="filtroReporteBuscar" placeholder="Buscar por medidor, IP o motivo..." class="form-input text-xs bg-white py-1.5">
+        </div>
+      </div>
+
+      <!-- Tabla de Eventos de Auditoría -->
+      <div class="card">
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>Fecha y Hora</th>
+                <th>Medidor</th>
+                <th>Suministro</th>
+                <th>Evento</th>
+                <th>Estado</th>
+                <th>Detalle</th>
+              </tr>
+            </thead>
+            <tbody id="tablaReportesEventosBody">
+              <tr>
+                <td colspan="6" class="text-center py-6 text-slate-500 font-medium">Cargando bitácora de conexiones...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+
+  </main>
+
+  <!-- MODAL: EMITIR FACTURA MANUAL -->
+  <div id="modalFactura" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="card bg-white w-full max-w-lg border-slate-300 shadow-2xl space-y-4">
+      <div class="flex justify-between items-center border-b border-slate-200 pb-3">
+        <h3 class="text-lg font-black text-slate-950 flex items-center gap-2">
+          <i data-lucide="receipt" class="w-5 h-5 text-amber-600"></i> Emitir Factura Eléctrica Manual
+        </h3>
+        <button id="btnCloseModalFac" class="text-slate-600 hover:text-slate-950">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form id="formCrearFactura" class="space-y-3">
+        <div>
+          <label class="form-label text-xs">Suministro Destino</label>
+          <input type="text" id="facSuministroInput" required placeholder="Ej: 7734021" class="form-input">
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="form-label text-xs">Periodo Inicio</label>
+            <input type="date" id="facInicioInput" required class="form-input">
+          </div>
+          <div>
+            <label class="form-label text-xs">Periodo Fin</label>
+            <input type="date" id="facFinInput" required class="form-input">
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="form-label text-xs">Consumo en kWh</label>
+            <input type="number" step="0.01" id="facConsumoInput" required placeholder="120.50" class="form-input">
+          </div>
+          <div>
+            <label class="form-label text-xs">Tarifa Aplicada</label>
+            <select id="facTarifaSelect" class="form-select font-bold">
+              <option value="RES-01">RES-01 - Bs. 0.85 por kWh</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="p-3 bg-slate-100 rounded-lg border border-slate-300 text-xs space-y-1">
+          <div class="flex justify-between">
+            <span class="text-slate-700 font-bold">Cargo Fijo:</span>
+            <span class="text-slate-950 font-mono font-black">Bs. 15.00</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-700 font-bold">Alumbrado Público:</span>
+            <span class="text-slate-950 font-mono font-black">Bs. 5.00</span>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-3 pt-3 border-t border-slate-200">
+          <button type="button" id="btnCancelFac" class="btn-outline-yellow text-xs">Cancelar</button>
+          <button type="submit" class="btn-yellow text-xs font-black">Generar Factura</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ASISTENTE DE CREACIÓN DE CLIENTE EN 4 MÓDULOS -->
+  <div id="modalNuevoUsuario" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4 overflow-y-auto">
+    <div class="card bg-white w-full max-w-2xl border-slate-300 shadow-2xl my-6 mx-auto">
+      
+      <!-- Header y Navegación de Pasos -->
+      <div class="border-b border-slate-200 pb-4 mb-4">
+        <div class="flex justify-between items-center mb-3">
+          <h3 class="text-lg font-black text-slate-950 flex items-center gap-2">
+            <i data-lucide="user-plus" class="w-5 h-5 text-amber-600"></i>
+            Registrar Nuevo Cliente
+          </h3>
+          <button id="btnCloseModalUsu" class="text-slate-600 hover:text-slate-950 p-1 rounded">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+
+        <!-- Indicador de 4 Módulos -->
+        <div class="grid grid-cols-4 gap-2 text-center text-xs font-extrabold">
+          <div id="stepTab1" class="py-2 px-1 rounded-lg bg-yellow-400 text-black border-2 border-yellow-500 shadow-sm transition">
+            1. Usuario
+          </div>
+          <div id="stepTab2" class="py-2 px-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-300 transition">
+            2. Vivienda
+          </div>
+          <div id="stepTab3" class="py-2 px-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-300 transition">
+            3. Suministro
+          </div>
+          <div id="stepTab4" class="py-2 px-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-300 transition">
+            4. Confirmar
+          </div>
+        </div>
+      </div>
+
+      <div id="usuAlertBox" class="hidden mb-4 p-3 rounded-lg text-xs font-bold"></div>
+
+      <form id="formNuevoUsuario" autocomplete="off">
+
+        <!-- MÓDULO 1: DATOS DEL USUARIO -->
+        <div id="moduloPaso1" class="space-y-4">
+          <div class="p-4 bg-slate-50 rounded-xl border-2 border-slate-200">
+            <h4 class="text-sm font-black text-slate-950 mb-3 flex items-center gap-2">
+              <span class="w-6 h-6 rounded-full bg-yellow-400 text-black text-xs flex items-center justify-center font-black">1</span>
+              Datos del Usuario
+            </h4>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="form-label text-xs">Nombres <span class="text-red-600">*</span></label>
+                <input type="text" id="uNombres" required placeholder="Juan M." class="form-input">
+              </div>
+              <div>
+                <label class="form-label text-xs">Apellidos <span class="text-red-600">*</span></label>
+                <input type="text" id="uApellidos" required placeholder="Flores A." class="form-input">
+              </div>
+              <div>
+                <label class="form-label text-xs">CI <span class="text-red-600">*</span></label>
+                <input type="text" id="uCI" required placeholder="Ej: 1234567" class="form-input">
+                <p id="ciError" class="text-red-600 font-bold text-xs mt-1 hidden">⚠ CI ya registrado en el sistema</p>
+              </div>
+              <div>
+                <label class="form-label text-xs">Teléfono</label>
+                <input type="text" id="uTelefono" placeholder="Ej: 71234567" class="form-input">
+              </div>
+              <div>
+                <label class="form-label text-xs">Email</label>
+                <input type="email" id="uEmail" placeholder="correo@ejemplo.com" class="form-input">
+              </div>
+              <div>
+                <label class="form-label text-xs">Username <span class="text-red-600">*</span></label>
+                <input type="text" id="uUsername" required placeholder="juan.flores" class="form-input">
+                <p id="usernameError" class="text-red-600 font-bold text-xs mt-1 hidden">⚠ Username ya existe</p>
+              </div>
+              <div class="sm:col-span-2">
+                <label class="form-label text-xs">Contraseña <span class="text-red-600">*</span></label>
+                <input type="password" id="uPassword" required minlength="6" placeholder="Mínimo 6 caracteres" class="form-input">
+              </div>
+            </div>
+          </div>
+          <div class="flex justify-end gap-3 pt-2">
+            <button type="button" id="btnIrPaso2" class="btn-yellow text-xs font-black">
+              <span>Siguiente: Ubicación</span>
+              <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- MÓDULO 2: UBICACIÓN DE LA VIVIENDA -->
+        <div id="moduloPaso2" class="space-y-4 hidden">
+          <div class="p-4 bg-slate-50 rounded-xl border-2 border-slate-200">
+            <h4 class="text-sm font-black text-slate-950 mb-3 flex items-center gap-2">
+              <span class="w-6 h-6 rounded-full bg-yellow-400 text-black text-xs flex items-center justify-center font-black">2</span>
+              Ubicación de la Vivienda
+            </h4>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="form-label text-xs">Zona</label>
+                <input type="text" id="vZona" placeholder="Ej: 16 de Julio" class="form-input">
+              </div>
+              <div>
+                <label class="form-label text-xs">Barrio</label>
+                <input type="text" id="vBarrio" placeholder="Ej: Villa Adela" class="form-input">
+              </div>
+              <div>
+                <label class="form-label text-xs">Calle <span class="text-red-600">*</span></label>
+                <input type="text" id="vCalle" required placeholder="Ej: Av. Juan Pablo II" class="form-input">
+              </div>
+              <div>
+                <label class="form-label text-xs">N° Puerta</label>
+                <input type="text" id="vNroPuerta" placeholder="Ej: 1245" class="form-input">
+              </div>
+            </div>
+          </div>
+          <div class="flex justify-between gap-3 pt-2">
+            <button type="button" id="btnVolverPaso1" class="btn-outline-yellow text-xs font-bold">
+              <i data-lucide="arrow-left" class="w-4 h-4"></i> Volver a Usuario
+            </button>
+            <button type="button" id="btnIrPaso3" class="btn-yellow text-xs font-black">
+              <span>Siguiente: Suministro</span>
+              <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- MÓDULO 3: SUMINISTRO -->
+        <div id="moduloPaso3" class="space-y-4 hidden">
+          <div class="p-4 bg-slate-50 rounded-xl border-2 border-slate-200">
+            <h4 class="text-sm font-black text-slate-950 mb-3 flex items-center gap-2">
+              <span class="w-6 h-6 rounded-full bg-yellow-400 text-black text-xs flex items-center justify-center font-black">3</span>
+              Suministro
+            </h4>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="form-label text-xs">Código de Suministro <span class="text-red-600">*</span></label>
+                <input type="text" id="sSuministro" required placeholder="Ej: 7734021" class="form-input">
+                <p id="suministroError" class="text-red-600 font-bold text-xs mt-1 hidden">⚠ Suministro ya registrado</p>
+              </div>
+              <div>
+                <label class="form-label text-xs">ID del Medidor ESP32 <span class="text-red-600">*</span></label>
+                <input type="text" id="mMedidorId" required placeholder="Ej: ELE-0417-LP" class="form-input">
+                <p id="medidorError" class="text-red-600 font-bold text-xs mt-1 hidden">⚠ ID de medidor ya existe</p>
+              </div>
+              <div>
+                <label class="form-label text-xs">N° de Serie</label>
+                <input type="text" id="mNroSerie" placeholder="Ej: SN-0417" class="form-input">
+              </div>
+              <div>
+                <label class="form-label text-xs">Marca</label>
+                <input type="text" id="mMarca" placeholder="VATIO" class="form-input" value="VATIO">
+              </div>
+              <div>
+                <label class="form-label text-xs">Modelo</label>
+                <input type="text" id="mModelo" placeholder="IOT-V1" class="form-input" value="IOT-V1">
+              </div>
+            </div>
+          </div>
+          <div class="flex justify-between gap-3 pt-2">
+            <button type="button" id="btnVolverPaso2" class="btn-outline-yellow text-xs font-bold">
+              <i data-lucide="arrow-left" class="w-4 h-4"></i> Volver a Vivienda
+            </button>
+            <button type="button" id="btnIrPaso4" class="btn-yellow text-xs font-black">
+              <span>Siguiente: Revisar y Confirmar</span>
+              <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- MÓDULO 4: RECOPILACIÓN Y BOTÓN PARA CONFIRMAR -->
+        <div id="moduloPaso4" class="space-y-4 hidden">
+          <div class="p-4 bg-slate-50 rounded-xl border-2 border-amber-300 space-y-4">
+            <h4 class="text-sm font-black text-slate-950 flex items-center gap-2 border-b border-slate-300 pb-2">
+              <span class="w-6 h-6 rounded-full bg-yellow-400 text-black text-xs flex items-center justify-center font-black">4</span>
+              Resumen de la Información a Registrar
+            </h4>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <!-- Resumen Usuario -->
+              <div class="bg-white p-3 rounded-lg border border-slate-300 space-y-1">
+                <p class="font-black text-amber-700 uppercase tracking-wider">Usuario</p>
+                <p class="font-bold text-slate-950" id="resNombre">--</p>
+                <p class="text-slate-700">CI: <span class="font-bold text-slate-950" id="resCI">--</span></p>
+                <p class="text-slate-700">User: <span class="font-mono font-bold text-slate-950" id="resUsername">--</span></p>
+                <p class="text-slate-700">Tel: <span id="resTel">--</span></p>
+              </div>
+
+              <!-- Resumen Vivienda -->
+              <div class="bg-white p-3 rounded-lg border border-slate-300 space-y-1">
+                <p class="font-black text-amber-700 uppercase tracking-wider">Vivienda</p>
+                <p class="font-bold text-slate-950" id="resCalle">--</p>
+                <p class="text-slate-700">Zona: <span class="font-semibold text-slate-950" id="resZona">--</span></p>
+                <p class="text-slate-700">Barrio: <span class="font-semibold text-slate-950" id="resBarrio">--</span></p>
+                <p class="text-slate-700">Puerta: <span class="font-semibold text-slate-950" id="resPuerta">--</span></p>
+              </div>
+
+              <!-- Resumen Suministro -->
+              <div class="bg-white p-3 rounded-lg border border-slate-300 space-y-1">
+                <p class="font-black text-amber-700 uppercase tracking-wider">Suministro</p>
+                <p class="text-slate-700">N° Suministro: <span class="font-mono font-black text-slate-950" id="resSuministro">--</span></p>
+                <p class="text-slate-700">Medidor: <span class="font-mono font-bold text-amber-700" id="resMedidor">--</span></p>
+                <p class="text-slate-700">Serie: <span class="font-mono" id="resSerie">--</span></p>
+                <p class="text-slate-700">Equipo: <span id="resModelo">--</span></p>
+              </div>
+            </div>
+
+            <p class="text-xs text-slate-700 font-semibold bg-amber-50 p-2.5 rounded-lg border border-amber-200">
+              ℹ Al confirmar, se creará el usuario, la vivienda, el suministro y el medidor vinculados de manera integral.
+            </p>
+          </div>
+
+          <div class="flex justify-between gap-3 pt-2">
+            <button type="button" id="btnVolverPaso3" class="btn-outline-yellow text-xs font-bold">
+              <i data-lucide="arrow-left" class="w-4 h-4"></i> Volver a Suministro
+            </button>
+            <button type="submit" id="btnSubmitUsu" class="btn-yellow text-sm px-7 font-black shadow-lg">
+              <i data-lucide="check-circle" class="w-5 h-5"></i>
+              Confirmar y Registrar Cliente
+            </button>
+          </div>
+        </div>
+
+      </form>
+    </div>
+  </div>
+
+  <script src="js/supabase-config.js"></script>
+  <script src="js/simulador-medidores.js"></script>
+  <script src="js/mail.js"></script>
+  <script src="js/reportes.js"></script>
+  <script src="js/admin.js"></script>
+  <script>
+    lucide.createIcons();
+  </script>
+</body>
+</html>

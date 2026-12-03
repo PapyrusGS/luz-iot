@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Confirmación de Pago | VATIO IoT</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    @keyframes checkDraw {
+      to { stroke-dashoffset: 0; }
+    }
+    @keyframes circleDraw {
+      to { stroke-dashoffset: 0; }
+    }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(20px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .check-circle {
+      stroke-dasharray: 157;
+      stroke-dashoffset: 157;
+      animation: circleDraw 0.7s ease forwards;
+    }
+    .check-mark {
+      stroke-dasharray: 50;
+      stroke-dashoffset: 50;
+      animation: checkDraw 0.5s ease 0.6s forwards;
+    }
+    .fade-up {
+      opacity: 0;
+      animation: fadeUp 0.6s ease forwards;
+    }
+    .fade-up-1 { animation-delay: 0.2s; }
+    .fade-up-2 { animation-delay: 0.4s; }
+    .fade-up-3 { animation-delay: 0.6s; }
+    .fade-up-4 { animation-delay: 0.8s; }
+
+    .bolt-particle {
+      position: fixed;
+      pointer-events: none;
+      font-size: 1.2rem;
+      animation: float-up 2s ease-out forwards;
+    }
+    @keyframes float-up {
+      0%   { opacity: 1; transform: translateY(0) rotate(0deg); }
+      100% { opacity: 0; transform: translateY(-120px) rotate(20deg); }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col items-center justify-center p-4">
+
+  <!-- FONDO CLARO CON BRILLO AMARILLO SUTIL -->
+  <div class="fixed inset-0 pointer-events-none overflow-hidden">
+    <div class="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[600px] rounded-full bg-amber-200/20 blur-3xl"></div>
+  </div>
+
+  <div class="relative z-10 w-full max-w-lg space-y-6">
+
+    <!-- LOGO / HEADER -->
+    <div class="text-center fade-up fade-up-1">
+      <a href="index.html" class="inline-flex items-center gap-2 text-slate-500 hover:text-amber-700 text-xs mb-6 transition font-semibold">
+        <i data-lucide="arrow-left" class="w-4 h-4"></i> Volver al panel
+      </a>
+      <div class="flex items-center justify-center gap-2 mb-1">
+        <div class="w-8 h-8 rounded-lg bg-yellow-400 text-black flex items-center justify-center font-black shadow-sm">
+          <i data-lucide="zap" class="w-4 h-4 stroke-[2.5]"></i>
+        </div>
+        <span class="text-lg font-black text-slate-900">VATIO <span class="text-amber-500">IoT</span></span>
+      </div>
+    </div>
+
+    <!-- TARJETA PRINCIPAL -->
+    <div class="card bg-white border-slate-200 shadow-xl p-8 text-center relative overflow-hidden">
+      <!-- Borde superior amarillo -->
+      <div class="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500"></div>
+
+      <!-- Ícono SVG animado -->
+      <div class="flex justify-center mb-6">
+        <div class="relative w-24 h-24">
+          <div class="absolute inset-0 rounded-full bg-amber-100 animate-ping"></div>
+          <svg class="w-24 h-24" viewBox="0 0 60 60" fill="none">
+            <circle class="check-circle" cx="30" cy="30" r="25"
+              stroke="#ca8a04" stroke-width="2.5" stroke-linecap="round"/>
+            <polyline class="check-mark" points="18,30 26,38 42,22"
+              stroke="#ca8a04" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+      </div>
+
+      <div class="fade-up fade-up-2">
+        <h1 class="text-3xl font-black text-slate-900 mb-2">¡Pago Confirmado!</h1>
+        <p class="text-slate-500 text-sm">Su factura ha sido procesada correctamente mediante la pasarela en línea.<br>Gracias por mantenerse al día con su servicio eléctrico.</p>
+      </div>
+
+      <!-- Detalle de la transacción -->
+      <div class="my-6 bg-slate-50 rounded-xl border border-slate-200 p-4 text-sm space-y-3 text-left fade-up fade-up-3">
+        <div class="flex justify-between items-center">
+          <span class="text-slate-500 flex items-center gap-2">
+            <i data-lucide="hash" class="w-3.5 h-3.5"></i> Factura N°:
+          </span>
+          <span id="pago_factura" class="font-mono font-bold text-slate-900">--</span>
+        </div>
+        <div class="flex justify-between items-center">
+          <span class="text-slate-500 flex items-center gap-2">
+            <i data-lucide="banknote" class="w-3.5 h-3.5"></i> Monto Pagado:
+          </span>
+          <span id="pago_monto" class="font-black text-amber-700 text-lg">Bs. --</span>
+        </div>
+        <div class="flex justify-between items-center">
+          <span class="text-slate-500 flex items-center gap-2">
+            <i data-lucide="calendar-check" class="w-3.5 h-3.5"></i> Fecha de Pago:
+          </span>
+          <span id="pago_fecha" class="font-mono text-slate-700">--</span>
+        </div>
+        <div class="flex justify-between items-center">
+          <span class="text-slate-500 flex items-center gap-2">
+            <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> Estado del Servicio:
+          </span>
+          <span class="badge badge-success">ACTIVO</span>
+        </div>
+        <div class="pt-3 border-t border-slate-200 flex justify-between items-center">
+          <span class="text-slate-500 flex items-center gap-2">
+            <i data-lucide="file-check" class="w-3.5 h-3.5"></i> Código de Autorización:
+          </span>
+          <span id="pago_codigo" class="font-mono text-xs text-slate-800 bg-white px-2 py-1 rounded border border-slate-200 font-bold">--</span>
+        </div>
+      </div>
+
+      <!-- Acciones -->
+      <div class="grid grid-cols-2 gap-3 fade-up fade-up-4">
+        <button 
+          id="btnImprimirRecibo"
+          class="btn-outline-yellow text-sm py-2.5 flex items-center justify-center gap-2"
+        >
+          <i data-lucide="printer" class="w-4 h-4"></i>
+          Imprimir Recibo
+        </button>
+        <a href="index.html" class="btn-yellow text-sm py-2.5 flex items-center justify-center gap-2 font-bold">
+          <i data-lucide="home" class="w-4 h-4"></i>
+          Ir al Panel
+        </a>
+      </div>
+    </div>
+
+    <!-- SECCIÓN COMPROBANTE IMPRIMIBLE -->
+    <div id="printReceipt" class="hidden">
+      <div class="bg-white text-black rounded-xl p-8 text-sm space-y-3 font-mono">
+        <div class="text-center mb-4">
+          <h2 class="text-xl font-black text-black">VATIO IoT</h2>
+          <p class="text-gray-500 text-xs">Sistema de Medición Eléctrica Inteligente</p>
+          <div class="border-b border-gray-300 my-3"></div>
+          <h3 class="font-bold text-lg">COMPROBANTE DE PAGO ONLINE</h3>
+        </div>
+        <p>Factura N°: <strong id="pr_factura">--</strong></p>
+        <p>Monto: <strong id="pr_monto">--</strong></p>
+        <p>Fecha: <strong id="pr_fecha">--</strong></p>
+        <p>Autorización: <strong id="pr_codigo">--</strong></p>
+        <div class="border-t border-gray-300 mt-4 pt-3 text-center text-gray-500 text-xs">
+          Conserve este comprobante como constancia de pago.
+        </div>
+      </div>
+    </div>
+
+    <p class="text-center text-xs text-slate-400 fade-up fade-up-4">
+      Se envió una notificación de pago a su correo electrónico registrado.
+    </p>
+
+  </div>
+
+  <script src="js/supabase-config.js"></script>
+  <script>
+    document.addEventListener("DOMContentLoaded", () => {
+      const params = new URLSearchParams(window.location.search);
+      const factura = params.get("factura") || "FAC-DEMO-001";
+      const monto   = params.get("monto")   || "Bs. 0.00";
+
+      const codigo = "VT-" + Math.random().toString(36).substring(2, 10).toUpperCase();
+      const fecha  = new Date().toLocaleString("es-BO", {
+        timeZone: "America/La_Paz",
+        year: "numeric", month: "long", day: "numeric",
+        hour: "2-digit", minute: "2-digit", second: "2-digit",
+        hour12: false
+      });
+
+      document.getElementById("pago_factura").textContent = factura;
+      document.getElementById("pago_monto").textContent   = monto;
+      document.getElementById("pago_fecha").textContent   = fecha;
+      document.getElementById("pago_codigo").textContent  = codigo;
+
+      document.getElementById("pr_factura").textContent = factura;
+      document.getElementById("pr_monto").textContent   = monto;
+      document.getElementById("pr_fecha").textContent   = fecha;
+      document.getElementById("pr_codigo").textContent  = codigo;
+
+      spawnBolts();
+
+      if (supabaseClient && factura && factura !== "FAC-DEMO-001") {
+        supabaseClient
+          .from("facturas")
+          .update({ estado: "PAGADA", updated_at: new Date() })
+          .eq("numero_factura", factura)
+          .then(({ error }) => {
+            if (error) console.warn("No se pudo actualizar factura:", error.message);
+          });
+      }
+
+      document.getElementById("btnImprimirRecibo").addEventListener("click", () => {
+        window.print();
+      });
+    });
+
+    function spawnBolts() {
+      const emojis = ["⚡", "💡", "⚡", "✨"];
+      for (let i = 0; i < 12; i++) {
+        setTimeout(() => {
+          const el = document.createElement("div");
+          el.className = "bolt-particle";
+          el.textContent = emojis[Math.floor(Math.random() * emojis.length)];
+          el.style.left = Math.random() * 100 + "vw";
+          el.style.top  = (60 + Math.random() * 30) + "vh";
+          el.style.animationDelay = Math.random() * 0.5 + "s";
+          document.body.appendChild(el);
+          setTimeout(() => el.remove(), 2500);
+        }, i * 120);
+      }
+    }
+
+    lucide.createIcons();
+  </script>
+
+  <style>
+    @media print {
+      body > *:not(#printReceipt) { display: none !important; }
+      #printReceipt { display: block !important; }
+    }
+  </style>
+</body>
+</html>

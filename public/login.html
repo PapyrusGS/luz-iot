@@ -76,6 +76,12 @@
         <span>Ingresar al Sistema</span>
         <i data-lucide="arrow-right" class="w-4 h-4"></i>
       </button>
+
+      <div class="text-center pt-1">
+        <button type="button" id="btnOpenRecovery" class="text-xs font-bold text-amber-700 hover:text-amber-800 hover:underline transition">
+          ¿Olvidaste tu contraseña? Recuperar cuenta
+        </button>
+      </div>
     </form>
 
     <div class="mt-6 pt-6 border-t border-slate-100 text-center text-xs text-slate-400">
@@ -83,7 +89,124 @@
     </div>
   </div>
 
+  <!-- MODAL: RECUPERACIÓN DE CUENTA -->
+  <div id="modalRecovery" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-40 hidden items-center justify-center p-4">
+    <div class="card bg-white w-full max-w-md border-slate-200 shadow-2xl relative overflow-hidden">
+      <div class="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500"></div>
+
+      <div class="flex justify-between items-center border-b border-slate-200 pb-3 pt-1">
+        <div class="flex items-center gap-2">
+          <div class="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center">
+            <i data-lucide="key-round" class="w-4 h-4"></i>
+          </div>
+          <div>
+            <h3 class="text-base font-black text-slate-900">Recuperar Cuenta</h3>
+            <p class="text-[11px] text-slate-500">Restablecimiento de contraseña por correo</p>
+          </div>
+        </div>
+        <button type="button" id="btnCloseRecovery" class="text-slate-400 hover:text-slate-700 p-1 rounded">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div id="recoveryAlert" class="hidden mt-4 p-3 rounded-lg text-xs font-semibold flex items-center gap-2"></div>
+
+      <!-- PASO 1: SOLICITAR CÓDIGO -->
+      <form id="formRecoveryStep1" class="space-y-4 mt-4">
+        <p class="text-xs text-slate-600 leading-relaxed">
+          Ingresa tu correo electrónico registrado, nombre de usuario o número de CI. Te enviaremos un código de verificación para cambiar tu contraseña.
+        </p>
+        <div>
+          <label for="recIdentifier" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
+            Correo, Usuario o CI
+          </label>
+          <input
+            type="text"
+            id="recIdentifier"
+            required
+            placeholder="ejemplo@vatio.bo o juan.flores"
+            class="w-full px-3 py-2.5 bg-white border border-slate-300 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-400/30 text-sm"
+          >
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" id="btnCancelRecovery1" class="btn-outline-yellow text-xs py-2 px-4">Cancelar</button>
+          <button type="submit" id="btnSendRecovery" class="btn-yellow text-xs py-2 px-4 font-extrabold flex items-center gap-1.5">
+            <i data-lucide="mail" class="w-4 h-4"></i>
+            <span>Enviar Correo</span>
+          </button>
+        </div>
+      </form>
+
+      <!-- PASO 2: VERIFICAR CÓDIGO Y CAMBIAR CONTRASEÑA -->
+      <form id="formRecoveryStep2" class="hidden space-y-3 mt-4">
+        <div class="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 space-y-1.5">
+          <p class="font-bold flex items-center gap-1.5">
+            <i data-lucide="mail-check" class="w-4 h-4 text-amber-700"></i>
+            <span>Correo enviado a <span id="recSentEmail" class="underline font-mono">--</span></span>
+          </p>
+          <p class="text-[11px] text-amber-800">Revisa tu bandeja de entrada e ingresa el código de 6 dígitos junto con tu nueva contraseña.</p>
+          <button type="button" id="btnPreviewRecoveryMail" class="text-[11px] font-black text-amber-800 underline hover:text-amber-950">
+            Ver correo de recuperación enviado
+          </button>
+        </div>
+
+        <div>
+          <label for="recCode" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
+            Código de Verificación
+          </label>
+          <input
+            type="text"
+            id="recCode"
+            required
+            maxlength="6"
+            placeholder="6 dígitos"
+            class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 font-mono font-bold tracking-widest text-center focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-400/30 text-sm"
+          >
+        </div>
+
+        <div>
+          <label for="recNewPass" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
+            Nueva Contraseña
+          </label>
+          <input
+            type="password"
+            id="recNewPass"
+            required
+            minlength="6"
+            placeholder="Mínimo 6 caracteres"
+            class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-400/30 text-sm"
+          >
+        </div>
+
+        <div>
+          <label for="recConfirmPass" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
+            Confirmar Contraseña
+          </label>
+          <input
+            type="password"
+            id="recConfirmPass"
+            required
+            minlength="6"
+            placeholder="Repite la nueva contraseña"
+            class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-400/30 text-sm"
+          >
+        </div>
+
+        <div class="flex justify-between items-center pt-2">
+          <button type="button" id="btnBackRecovery1" class="text-xs font-bold text-slate-500 hover:text-slate-800">
+            Volver
+          </button>
+          <button type="submit" id="btnConfirmRecovery" class="btn-yellow text-xs py-2 px-4 font-extrabold flex items-center gap-1.5">
+            <i data-lucide="check-circle" class="w-4 h-4"></i>
+            <span>Cambiar Contraseña</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script src="js/supabase-config.js"></script>
+  <script src="js/mail.js"></script>
   <script src="js/auth.js"></script>
   <script>
     lucide.createIcons();

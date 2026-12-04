@@ -29,7 +29,29 @@
         </div>
 
         <!-- Acciones Usuario -->
-        <div class="flex items-center gap-4">
+        <div class="flex items-center gap-4 relative">
+          <!-- Campana de Notificaciones -->
+          <div class="relative">
+            <button id="btnAdminNotificaciones" class="relative p-2 rounded-lg border border-slate-300 text-slate-700 hover:text-amber-700 hover:border-amber-400 hover:bg-amber-50 transition" title="Notificaciones del sistema">
+              <i data-lucide="bell" class="w-4 h-4"></i>
+              <span id="badgeNotifCount" class="hidden absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-black flex items-center justify-center">0</span>
+            </button>
+
+            <!-- Desplegable de Notificaciones -->
+            <div id="panelAdminNotificaciones" class="hidden absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-xl border border-slate-300 shadow-2xl z-50 overflow-hidden">
+              <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <span class="text-xs font-black text-slate-900 uppercase tracking-wider">Notificaciones de Seguridad</span>
+                <div class="flex items-center gap-2">
+                  <button id="btnMarcarNotifsLeidas" class="text-[11px] font-bold text-amber-700 hover:underline">Marcar leídas</button>
+                  <button id="btnLimpiarNotifs" class="text-[11px] font-bold text-slate-500 hover:text-red-600">Limpiar</button>
+                </div>
+              </div>
+              <div id="listaAdminNotificaciones" class="max-h-80 overflow-y-auto divide-y divide-slate-100">
+                <div class="p-4 text-center text-xs text-slate-500">Sin notificaciones nuevas.</div>
+              </div>
+            </div>
+          </div>
+
           <span id="adminName" class="text-xs text-slate-900 font-extrabold hidden sm:inline-block">Administrador</span>
           <button id="btnAdminLogout" class="px-3 py-1.5 rounded-lg border-2 border-slate-300 text-slate-900 hover:text-amber-700 hover:border-amber-400 hover:bg-amber-50 transition text-xs font-bold flex items-center gap-2">
             <i data-lucide="log-out" class="w-4 h-4"></i>

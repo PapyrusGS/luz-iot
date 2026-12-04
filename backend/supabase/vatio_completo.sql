@@ -1,33 +1,26 @@
 -- ==============================================================================
--- REINICIO TOTAL Y RECONSTRUCCIÓN LIMPIA DE LA BASE DE DATOS - SISTEMA VATIO IoT
--- Instrucciones:
--- 1. Abre Supabase Dashboard: https://supabase.com/dashboard
--- 2. Entra a tu proyecto -> SQL Editor -> New Query
--- 3. Pega TODO este contenido y haz clic en "Run" (Ejecutar)
+-- SISTEMA VATIO IoT - BASE DE DATOS COMPLETA (UNIFICADA)
+-- Ejecutar en: Supabase Dashboard -> SQL Editor -> New Query -> Run
 -- ==============================================================================
 
 -- ------------------------------------------------------------------------------
--- FASE 1: ELIMINACIÓN TOTAL DE TABLAS Y FUNCIONES EXISTENTES (WIPE COMPLETO)
+-- 1. MATAR TODA LA BASE DE DATOS ACTUAL (ESQUEMA PUBLIC COMPLETO)
 -- ------------------------------------------------------------------------------
-DROP TABLE IF EXISTS facturas CASCADE;
-DROP TABLE IF EXISTS lecturas CASCADE;
-DROP TABLE IF EXISTS medidores CASCADE;
-DROP TABLE IF EXISTS suministros CASCADE;
-DROP TABLE IF EXISTS viviendas CASCADE;
-DROP TABLE IF EXISTS tarifas CASCADE;
-DROP TABLE IF EXISTS usuarios CASCADE;
-DROP TABLE IF EXISTS roles CASCADE;
+DROP SCHEMA IF EXISTS public CASCADE;
+CREATE SCHEMA public;
 
-DROP FUNCTION IF EXISTS generar_facturas_mensuales() CASCADE;
-DROP FUNCTION IF EXISTS simular_ciclo_medidores_especiales() CASCADE;
+GRANT USAGE ON SCHEMA public TO postgres, anon, authenticated, service_role;
+GRANT ALL ON SCHEMA public TO postgres, anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO postgres, anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO postgres, anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON ROUTINES TO postgres, anon, authenticated, service_role;
 
 -- ------------------------------------------------------------------------------
--- FASE 2: CREACIÓN DE ESTRUCTURA LIMPIA (TABLAS Y RELACIONES)
+-- 2. CREACIÓN DE TABLAS Y RELACIONES
 -- ------------------------------------------------------------------------------
 
--- 1. Roles del Sistema
 CREATE TABLE roles (
-    codigo VARCHAR(20) PRIMARY KEY, -- 'ADMIN', 'CLIENTE'
+    codigo VARCHAR(20) PRIMARY KEY,
     nombre VARCHAR(50) NOT NULL,
     descripcion TEXT,
     estado VARCHAR(15) NOT NULL DEFAULT 'ACTIVO',
@@ -35,7 +28,6 @@ CREATE TABLE roles (
     updated_at TIMESTAMPTZ DEFAULT TIMEZONE('America/La_Paz', NOW())
 );
 
--- 2. Usuarios del Sistema
 CREATE TABLE usuarios (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     rol_codigo VARCHAR(20) NOT NULL REFERENCES roles(codigo) ON DELETE RESTRICT,
@@ -46,12 +38,11 @@ CREATE TABLE usuarios (
     email VARCHAR(120) UNIQUE,
     username VARCHAR(40) UNIQUE NOT NULL,
     password_hash TEXT NOT NULL,
-    estado VARCHAR(15) NOT NULL DEFAULT 'ACTIVO', -- 'ACTIVO' | 'INACTIVO' | 'BLOQUEADO'
+    estado VARCHAR(15) NOT NULL DEFAULT 'ACTIVO',
     created_at TIMESTAMPTZ DEFAULT TIMEZONE('America/La_Paz', NOW()),
     updated_at TIMESTAMPTZ DEFAULT TIMEZONE('America/La_Paz', NOW())
 );
 
--- 3. Viviendas e Inmuebles
 CREATE TABLE viviendas (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     usuario_id BIGINT REFERENCES usuarios(id) ON DELETE SET NULL,
@@ -68,32 +59,29 @@ CREATE TABLE viviendas (
     updated_at TIMESTAMPTZ DEFAULT TIMEZONE('America/La_Paz', NOW())
 );
 
--- 4. Suministros Eléctricos
 CREATE TABLE suministros (
-    codigo VARCHAR(25) PRIMARY KEY, -- Ej: '7734021'
+    codigo VARCHAR(25) PRIMARY KEY,
     vivienda_id BIGINT NOT NULL REFERENCES viviendas(id) ON DELETE RESTRICT,
-    estado VARCHAR(15) NOT NULL DEFAULT 'ACTIVO', -- 'ACTIVO' | 'SUSPENDIDO' | 'BAJA'
+    estado VARCHAR(15) NOT NULL DEFAULT 'ACTIVO',
     usuario_a BIGINT REFERENCES usuarios(id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ DEFAULT TIMEZONE('America/La_Paz', NOW()),
     updated_at TIMESTAMPTZ DEFAULT TIMEZONE('America/La_Paz', NOW())
 );
 
--- 5. Medidores Inteligentes IoT
 CREATE TABLE medidores (
-    id VARCHAR(25) PRIMARY KEY, -- Ej: 'ELE-0417-LP'
+    id VARCHAR(25) PRIMARY KEY,
     suministro_codigo VARCHAR(25) UNIQUE NOT NULL REFERENCES suministros(codigo) ON DELETE RESTRICT,
     nro_serie VARCHAR(40) UNIQUE,
     marca VARCHAR(40),
     modelo VARCHAR(40),
-    estado VARCHAR(15) NOT NULL DEFAULT 'OPERATIVO', -- 'OPERATIVO' | 'FALLA' | 'RETIRADO'
+    estado VARCHAR(15) NOT NULL DEFAULT 'OPERATIVO',
     usuario_a BIGINT REFERENCES usuarios(id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ DEFAULT TIMEZONE('America/La_Paz', NOW()),
     updated_at TIMESTAMPTZ DEFAULT TIMEZONE('America/La_Paz', NOW())
 );
 
--- 6. Tarifas Reguladas
 CREATE TABLE tarifas (
-    codigo VARCHAR(15) PRIMARY KEY, -- Ej: 'RES-01'
+    codigo VARCHAR(15) PRIMARY KEY,
     nombre VARCHAR(60) NOT NULL,
     precio_kwh NUMERIC(10,6) NOT NULL CHECK (precio_kwh >= 0),
     cargo_fijo_bs NUMERIC(10,4) NOT NULL DEFAULT 0,
@@ -105,7 +93,6 @@ CREATE TABLE tarifas (
     updated_at TIMESTAMPTZ DEFAULT TIMEZONE('America/La_Paz', NOW())
 );
 
--- 7. Telemetría y Lecturas (Inicia 100% vacía, sin datos viejos)
 CREATE TABLE lecturas (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     medidor_id VARCHAR(25) NOT NULL REFERENCES medidores(id) ON DELETE RESTRICT,
@@ -118,12 +105,11 @@ CREATE TABLE lecturas (
     potencia NUMERIC(8,2),
     energia_kwh_acumulada NUMERIC(12,4),
     estado VARCHAR(15) NOT NULL DEFAULT 'REGISTRADO',
-    usuario_a BIGINT REFERENCES usuarios(id) ON DELETE SET NULL, -- NULL si proviene de hardware ESP32
+    usuario_a BIGINT REFERENCES usuarios(id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ DEFAULT TIMEZONE('America/La_Paz', NOW()),
     updated_at TIMESTAMPTZ DEFAULT TIMEZONE('America/La_Paz', NOW())
 );
 
--- 8. Facturación Digital (Inicia 100% vacía)
 CREATE TABLE facturas (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     numero_factura VARCHAR(30) UNIQUE NOT NULL,
@@ -133,7 +119,7 @@ CREATE TABLE facturas (
     periodo_fin DATE NOT NULL,
     consumo_kwh NUMERIC(12,4) NOT NULL,
     total_a_pagar_bs NUMERIC(10,4) NOT NULL,
-    estado VARCHAR(15) NOT NULL DEFAULT 'PENDIENTE', -- 'PENDIENTE' | 'PAGADA' | 'ANULADA'
+    estado VARCHAR(15) NOT NULL DEFAULT 'PENDIENTE',
     fecha_emision TIMESTAMPTZ DEFAULT TIMEZONE('America/La_Paz', NOW()),
     fecha_vencimiento DATE,
     usuario_a BIGINT REFERENCES usuarios(id) ON DELETE SET NULL,
@@ -142,7 +128,7 @@ CREATE TABLE facturas (
 );
 
 -- ------------------------------------------------------------------------------
--- FASE 3: POLÍTICAS DE ACCESO Y SEGURIDAD (SIN BLOQUEOS RLS)
+-- 3. PERMISOS COMPLETOS Y REALTIME (SIN BLOQUEOS RLS)
 -- ------------------------------------------------------------------------------
 ALTER TABLE roles       DISABLE ROW LEVEL SECURITY;
 ALTER TABLE usuarios    DISABLE ROW LEVEL SECURITY;
@@ -157,34 +143,34 @@ GRANT ALL ON ALL TABLES IN SCHEMA public TO anon, authenticated, service_role;
 GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated, service_role;
 GRANT ALL ON ALL ROUTINES IN SCHEMA public TO anon, authenticated, service_role;
 
+-- Habilitar Realtime para lecturas y facturas en el dashboard en vivo
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime') THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE lecturas, facturas;
+    END IF;
+EXCEPTION WHEN OTHERS THEN
+    NULL;
+END $$;
+
 -- ------------------------------------------------------------------------------
--- FASE 4: CARGA DE DATOS BASE LIMPIOS (ROLES, TARIFA, ADMIN Y 3 CLIENTES)
+-- 4. DATOS INICIALES BASE
 -- ------------------------------------------------------------------------------
 
--- 1. Roles
+-- Roles
 INSERT INTO roles (codigo, nombre, descripcion, estado) VALUES
 ('ADMIN', 'Administrador', 'Control total, gestión de medidores y facturación', 'ACTIVO'),
 ('CLIENTE', 'Cliente', 'Acceso exclusivo al portal y monitoreo de su suministro', 'ACTIVO');
 
--- 2. Tarifa Residencial Estándar
-INSERT INTO tarifas (codigo, nombre, precio_kwh, cargo_fijo_bs, alumbrado_publico_bs, iva_porcentaje, estado) 
+-- Tarifa Residencial
+INSERT INTO tarifas (codigo, nombre, precio_kwh, cargo_fijo_bs, alumbrado_publico_bs, iva_porcentaje, estado)
 VALUES ('RES-01', 'Tarifa Residencial Estándar', 0.850000, 15.0000, 5.0000, 13.00, 'ACTIVO');
 
--- 3. Usuario Administrador Principal
+-- Usuario Administrador
 INSERT INTO usuarios (rol_codigo, ci, nombres, apellidos, telefono, email, username, password_hash, estado)
-VALUES (
-    'ADMIN',
-    '0000000',
-    'Administrador',
-    'Sistema Vatio',
-    '70000000',
-    'admin@vatio.bo',
-    'admin',
-    'admin123',
-    'ACTIVO'
-);
+VALUES ('ADMIN', '0000000', 'Administrador', 'Sistema Vatio', '70000000', 'admin@vatio.bo', 'admin', 'admin123', 'ACTIVO');
 
--- 4. Cliente 1: Juan M. Flores A. (Medidor físico ESP32: ELE-0417-LP)
+-- Cliente 1: Juan M. Flores A. (Medidor ESP32 físico ELE-0417-LP / Suministro 7734021)
 WITH admin_user AS (SELECT id FROM usuarios WHERE username = 'admin' LIMIT 1),
 cli1 AS (
     INSERT INTO usuarios (rol_codigo, ci, nombres, apellidos, telefono, email, username, password_hash, estado)
@@ -204,7 +190,7 @@ sum1 AS (
 INSERT INTO medidores (id, suministro_codigo, nro_serie, marca, modelo, estado, usuario_a)
 SELECT 'ELE-0417-LP', '7734021', 'SN-0417', 'VATIO', 'IOT-V1', 'OPERATIVO', (SELECT id FROM admin_user);
 
--- 5. Cliente 2: María T. Quispe R. (Medidor secundario: ELE-0982-LP)
+-- Cliente 2: María T. Quispe R. (Medidor ELE-0982-LP / Suministro 7745188)
 WITH admin_user AS (SELECT id FROM usuarios WHERE username = 'admin' LIMIT 1),
 cli2 AS (
     INSERT INTO usuarios (rol_codigo, ci, nombres, apellidos, telefono, email, username, password_hash, estado)
@@ -224,7 +210,7 @@ sum2 AS (
 INSERT INTO medidores (id, suministro_codigo, nro_serie, marca, modelo, estado, usuario_a)
 SELECT 'ELE-0982-LP', '7745188', 'SN-0982', 'VATIO', 'IOT-V1', 'OPERATIVO', (SELECT id FROM admin_user);
 
--- 6. Cliente 3: Carlos E. Mamani S. (Medidor secundario: ELE-1103-LP)
+-- Cliente 3: Carlos E. Mamani S. (Medidor ELE-1103-LP / Suministro 7756304)
 WITH admin_user AS (SELECT id FROM usuarios WHERE username = 'admin' LIMIT 1),
 cli3 AS (
     INSERT INTO usuarios (rol_codigo, ci, nombres, apellidos, telefono, email, username, password_hash, estado)
@@ -245,8 +231,9 @@ INSERT INTO medidores (id, suministro_codigo, nro_serie, marca, modelo, estado, 
 SELECT 'ELE-1103-LP', '7756304', 'SN-1103', 'VATIO', 'IOT-V1', 'OPERATIVO', (SELECT id FROM admin_user);
 
 -- ------------------------------------------------------------------------------
--- FASE 5: PROCEDIMIENTO DE FACTURACIÓN MENSUAL AUTOMÁTICA
+-- 5. FUNCIONES RPC DE FACTURACIÓN Y TELEMETRÍA
 -- ------------------------------------------------------------------------------
+
 CREATE OR REPLACE FUNCTION generar_facturas_mensuales()
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -278,9 +265,9 @@ BEGIN
 
     FOR sumin IN SELECT codigo FROM suministros WHERE estado = 'ACTIVO' LOOP
         IF EXISTS (
-            SELECT 1 FROM facturas 
-            WHERE suministro_codigo = sumin.codigo 
-              AND periodo_inicio = v_periodo_inicio 
+            SELECT 1 FROM facturas
+            WHERE suministro_codigo = sumin.codigo
+              AND periodo_inicio = v_periodo_inicio
               AND periodo_fin = v_periodo_fin
         ) THEN
             v_omitidas := v_omitidas + 1;
@@ -352,3 +339,111 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION simular_ciclo_medidores_especiales()
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+DECLARE
+    v_medidores VARCHAR[] := ARRAY['ELE-0982-LP', 'ELE-1103-LP'];
+    v_suministros VARCHAR[] := ARRAY['7745188', '7756304'];
+    v_med_id VARCHAR;
+    v_sum_cod VARCHAR;
+    v_idx INT;
+    v_voltaje NUMERIC(6,2);
+    v_corriente NUMERIC(6,2);
+    v_potencia NUMERIC(8,2);
+    v_consumo_mes NUMERIC(10,2);
+    v_total_bs NUMERIC(10,2);
+    v_ult_kwh NUMERIC(12,4);
+    v_nuevo_kwh NUMERIC(12,4);
+    v_nro_factura VARCHAR(30);
+    v_facturas_creadas INT := 0;
+BEGIN
+    FOR v_idx IN 1..2 LOOP
+        v_med_id := v_medidores[v_idx];
+        v_sum_cod := v_suministros[v_idx];
+
+        v_voltaje := ROUND((219.0 + (random() * 6.5))::numeric, 1);
+        v_corriente := ROUND((1.5 + (random() * 4.0))::numeric, 2);
+        v_potencia := ROUND((v_voltaje * v_corriente * 0.92)::numeric, 1);
+
+        SELECT COALESCE(energia_kwh_acumulada, 120.0)
+        INTO v_ult_kwh
+        FROM lecturas
+        WHERE medidor_id = v_med_id
+        ORDER BY created_at DESC
+        LIMIT 1;
+
+        IF v_ult_kwh IS NULL THEN
+            v_ult_kwh := 100.0;
+        END IF;
+
+        IF v_idx = 1 THEN
+            v_consumo_mes := ROUND((85.0 + (random() * 45.0))::numeric, 2);
+        ELSE
+            v_consumo_mes := ROUND((180.0 + (random() * 70.0))::numeric, 2);
+        END IF;
+
+        v_nuevo_kwh := v_ult_kwh + v_consumo_mes;
+
+        INSERT INTO lecturas (
+            medidor_id,
+            suministro_codigo,
+            lectura_anterior_kwh,
+            lectura_actual_kwh,
+            consumo_kwh,
+            voltaje,
+            corriente,
+            potencia,
+            energia_kwh_acumulada,
+            estado
+        ) VALUES (
+            v_med_id,
+            v_sum_cod,
+            v_ult_kwh,
+            v_nuevo_kwh,
+            v_consumo_mes,
+            v_voltaje,
+            v_corriente,
+            v_potencia,
+            v_nuevo_kwh,
+            'REGISTRADO'
+        );
+
+        v_total_bs := ROUND(((v_consumo_mes * 0.85) + 15.00 + 5.00)::numeric, 2);
+        v_nro_factura := 'FAC-SIM-' || SUBSTRING(v_med_id FROM 5 FOR 4) || '-' || FLOOR(100000 + random() * 900000)::text;
+
+        INSERT INTO facturas (
+            numero_factura,
+            suministro_codigo,
+            tarifa_codigo,
+            periodo_inicio,
+            periodo_fin,
+            consumo_kwh,
+            total_a_pagar_bs,
+            estado,
+            fecha_emision,
+            fecha_vencimiento
+        ) VALUES (
+            v_nro_factura,
+            v_sum_cod,
+            'RES-01',
+            ((TIMEZONE('America/La_Paz', NOW()))::DATE - INTERVAL '30 days')::DATE,
+            (TIMEZONE('America/La_Paz', NOW()))::DATE,
+            v_consumo_mes,
+            v_total_bs,
+            'PENDIENTE',
+            TIMEZONE('America/La_Paz', NOW()),
+            ((TIMEZONE('America/La_Paz', NOW()))::DATE + INTERVAL '15 days')::DATE
+        );
+
+        v_facturas_creadas := v_facturas_creadas + 1;
+    END LOOP;
+
+    RETURN jsonb_build_object(
+        'status', 'success',
+        'facturas_generadas', v_facturas_creadas
+    );
+END;
+$$;

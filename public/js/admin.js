@@ -7,6 +7,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("btnAdminLogout").addEventListener("click", () => Session.logout());
 
   setupTabs();
+  setupAdminNotificaciones();
 
   await loadOverviewStats();
   await loadMedidoresTable();
@@ -860,4 +861,96 @@ function showUsuAlert(msg, isError) {
   }`;
   box.classList.remove("hidden");
   box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+// ======================================================
+// NOTIFICACIONES DE SEGURIDAD AL ADMINISTRADOR
+// ======================================================
+function setupAdminNotificaciones() {
+  const ADMIN_NOTIF_KEY = "vatio_admin_notificaciones";
+  const btn = document.getElementById("btnAdminNotificaciones");
+  const panel = document.getElementById("panelAdminNotificaciones");
+  const badge = document.getElementById("badgeNotifCount");
+  const lista = document.getElementById("listaAdminNotificaciones");
+  const btnMarcar = document.getElementById("btnMarcarNotifsLeidas");
+  const btnLimpiar = document.getElementById("btnLimpiarNotifs");
+
+  if (!btn || !panel || !lista) return;
+
+  function leerNotifs() {
+    try {
+      return JSON.parse(localStorage.getItem(ADMIN_NOTIF_KEY) || "[]");
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function renderNotifs() {
+    const notifs = leerNotifs();
+    const noLeidas = notifs.filter(n => !n.leida).length;
+
+    if (noLeidas > 0) {
+      badge.textContent = noLeidas > 99 ? "99+" : String(noLeidas);
+      badge.classList.remove("hidden");
+    } else {
+      badge.classList.add("hidden");
+    }
+
+    if (notifs.length === 0) {
+      lista.innerHTML = `<div class="p-4 text-center text-xs text-slate-500">Sin notificaciones nuevas.</div>`;
+      return;
+    }
+
+    lista.innerHTML = notifs.map(n => {
+      const fechaStr = new Date(n.fecha).toLocaleString("es-BO");
+      const bgClass = n.leida ? "bg-white" : "bg-amber-50/70";
+      return `
+        <div class="p-3 ${bgClass} hover:bg-slate-50 transition text-xs space-y-1">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-black text-slate-900 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full ${n.leida ? "bg-slate-300" : "bg-red-500"}"></span>
+              Recuperación de Cuenta
+            </span>
+            <span class="text-[10px] text-slate-500 font-mono">${fechaStr}</span>
+          </div>
+          <p class="text-slate-700 leading-snug">${n.mensaje}</p>
+          <p class="text-[11px] text-slate-500 font-mono">${n.username} - ${n.email}</p>
+        </div>
+      `;
+    }).join("");
+  }
+
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    panel.classList.toggle("hidden");
+    renderNotifs();
+  });
+
+  document.addEventListener("click", (e) => {
+    if (!panel.contains(e.target) && !btn.contains(e.target)) {
+      panel.classList.add("hidden");
+    }
+  });
+
+  if (btnMarcar) {
+    btnMarcar.addEventListener("click", () => {
+      const notifs = leerNotifs().map(n => ({ ...n, leida: true }));
+      localStorage.setItem(ADMIN_NOTIF_KEY, JSON.stringify(notifs));
+      renderNotifs();
+    });
+  }
+
+  if (btnLimpiar) {
+    btnLimpiar.addEventListener("click", () => {
+      localStorage.removeItem(ADMIN_NOTIF_KEY);
+      renderNotifs();
+    });
+  }
+
+  // Actualizar en vivo si hay cambios desde otra pestaña
+  window.addEventListener("storage", (e) => {
+    if (e.key === ADMIN_NOTIF_KEY) renderNotifs();
+  });
+
+  renderNotifs();
 }

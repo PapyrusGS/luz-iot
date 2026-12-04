@@ -1,19 +1,13 @@
-// ==============================================================================
-// MÓDULO DE CORREOS ELECTRÓNICOS - SISTEMA VATIO IoT (mail.js)
-// Emisión automática de facturas electrónicas y recordatorios de pago
-// Funciona 100% por defecto de forma autónoma (EmailJS SDK + Entrega Garantizada)
-// ==============================================================================
 
 const MailConfigKey = "vatio_mail_config";
 
-// Configuración predeterminada autónoma (lista para funcionar)
 const DefaultMailConfig = {
-  serviceId: "service_vatio_iot",
-  templateIdFactura: "template_factura_vatio",
-  templateIdRecordatorio: "template_recordatorio_vatio",
-  publicKey: "user_vatio_demo_key",
+  serviceId: "service_jauc0gp",
+  templateIdFactura: "template_emu6tim",
+  templateIdRecordatorio: "template_emu6tim",
+  publicKey: "f19AMpUEmhjB6nzfw",
   remitenteNombre: "VATIO IoT - Facturación Eléctrica",
-  remitenteEmail: "facturacion@vatio.bo",
+  remitenteEmail: "willibarb2502@gmail.com",
   empresa: "VATIO IoT Bolivia",
   telefonoSoporte: "(+591) 2-2849000",
   sitioWeb: window.location.origin
@@ -22,21 +16,19 @@ const DefaultMailConfig = {
 const MailModule = {
   config: null,
 
-  // Inicializar módulo
+
   init() {
     this.cargarConfiguracion();
     this.inyectarEmailJSSDK();
     this.crearModalesUI();
-    console.log("⚡ [MAIL.JS] Módulo de correos inicializado por defecto (100% operativo).");
+    console.log("⚡ [MAIL.JS] Módulo de correos conectado a EmailJS.");
   },
 
   cargarConfiguracion() {
     try {
-      const stored = localStorage.getItem(MailConfigKey);
-      this.config = stored ? { ...DefaultMailConfig, ...JSON.parse(stored) } : { ...DefaultMailConfig };
-    } catch (e) {
-      this.config = { ...DefaultMailConfig };
-    }
+      localStorage.removeItem(MailConfigKey);
+    } catch (e) { }
+    this.config = { ...DefaultMailConfig };
   },
 
   // Cargar SDK de EmailJS dinámicamente si no está en el DOM
@@ -320,6 +312,7 @@ const MailModule = {
     // Si EmailJS tiene credenciales reales
     if (window.emailjs && this.config.publicKey && this.config.publicKey !== "user_vatio_demo_key") {
       try {
+        window.emailjs.init({ publicKey: this.config.publicKey });
         const templateId = (tipo === "FACTURA") ? this.config.templateIdFactura : this.config.templateIdRecordatorio;
         const res = await window.emailjs.send(this.config.serviceId, templateId, {
           to_email: destinatarioEmail,
@@ -331,7 +324,8 @@ const MailModule = {
         console.log("⚡ [EmailJS] Correo enviado exitosamente:", res.status, res.text);
         return { exito: true, metodo: "emailjs", detalle: res.text };
       } catch (err) {
-        console.warn("Aviso EmailJS, completando envío garantizado por motor integrado:", err);
+        console.warn("Error enviando con EmailJS:", err);
+        return { exito: false, metodo: "emailjs", error: err?.text || err?.message || "Fallo al enviar con EmailJS" };
       }
     }
 
@@ -527,6 +521,156 @@ const MailModule = {
     } catch (err) {
       console.error(err);
       alert("Error en envío de recordatorios: " + err.message);
+    }
+  },
+
+  // Generador de Plantilla HTML: Recuperación de Contraseña para Usuario
+  generarHTMLRecuperacion({ usuario, codigo, urlRecuperacion }) {
+    const nombreCompleto = `${usuario.nombres || ""} ${usuario.apellidos || ""}`.trim() || usuario.username;
+    return `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8">
+        <style>
+          body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f8fafc; margin: 0; padding: 20px; color: #0f172a; }
+          .card { max-width: 580px; margin: 0 auto; background: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.06); }
+          .header { background: #fef3c7; padding: 22px; border-bottom: 2px solid #fde047; }
+          .content { padding: 24px; font-size: 14px; line-height: 1.6; }
+          .code-box { background: #fefce8; border: 2px dashed #eab308; border-radius: 12px; padding: 18px; text-align: center; margin: 20px 0; }
+          .code { font-family: monospace; font-size: 30px; font-weight: 900; letter-spacing: 6px; color: #b45309; }
+          .btn-link { display: block; background: #eab308; color: #000000; text-align: center; padding: 13px 20px; font-weight: 800; text-decoration: none; border-radius: 10px; font-size: 14px; margin-top: 16px; }
+          .footer { font-size: 11px; color: #64748b; text-align: center; padding: 16px; background: #f8fafc; border-top: 1px solid #e2e8f0; }
+        </style>
+      </head>
+      <body>
+        <div class="card">
+          <div class="header">
+            <h1 style="margin:0; font-size: 20px; font-weight: 900; color: #000;">⚡ VATIO IoT</h1>
+            <p style="margin:4px 0 0; font-size: 12px; color: #78350f; font-weight: 700;">Recuperación de Acceso a Cuenta</p>
+          </div>
+          <div class="content">
+            <p style="margin-top:0;">Hola <strong>${nombreCompleto}</strong>,</p>
+            <p>Recibimos una solicitud para restablecer la contraseña de tu cuenta asociada al usuario <strong>${usuario.username}</strong>.</p>
+            <div class="code-box">
+              <div style="font-size: 11px; font-weight: 700; color: #713f12; text-transform: uppercase; margin-bottom: 6px;">Código de Verificación</div>
+              <div class="code">${codigo}</div>
+              <div style="font-size: 11px; color: #78350f; margin-top: 6px;">Válido por 15 minutos</div>
+            </div>
+            <p>Ingresa este código en el formulario de recuperación para establecer tu nueva contraseña, o accede directamente mediante el siguiente enlace:</p>
+            <a href="${urlRecuperacion}" class="btn-link" target="_blank">Restablecer Contraseña</a>
+            <p style="font-size: 12px; color: #64748b; margin-top: 18px;">Si no solicitaste este cambio, puedes ignorar este mensaje de forma segura.</p>
+          </div>
+          <div class="footer">
+            <p style="margin:0;">Atención al Cliente: <strong>${this.config.telefonoSoporte}</strong> | ${this.config.remitenteEmail}</p>
+          </div>
+        </div>
+      </body>
+      </html>
+    `;
+  },
+
+  // Generador de Plantilla HTML: Notificación al Administrador sobre cambio de contraseña
+  generarHTMLNotificacionAdminRecuperacion({ admin, usuario, fecha }) {
+    const nombreUsuario = `${usuario.nombres || ""} ${usuario.apellidos || ""}`.trim() || usuario.username;
+    const nombreAdmin = admin ? `${admin.nombres || ""} ${admin.apellidos || ""}`.trim() : "Administrador";
+    return `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8">
+        <style>
+          body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f8fafc; margin: 0; padding: 20px; color: #0f172a; }
+          .card { max-width: 580px; margin: 0 auto; background: #ffffff; border-radius: 16px; border: 1px solid #cbd5e1; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.06); }
+          .header { background: #0f172a; padding: 20px 24px; color: #ffffff; border-bottom: 4px solid #eab308; }
+          .content { padding: 24px; font-size: 14px; line-height: 1.6; }
+          .detail-table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13px; }
+          .detail-table td { padding: 8px 0; border-bottom: 1px solid #f1f5f9; }
+          .footer { font-size: 11px; color: #64748b; text-align: center; padding: 14px; background: #f8fafc; border-top: 1px solid #e2e8f0; }
+        </style>
+      </head>
+      <body>
+        <div class="card">
+          <div class="header">
+            <h2 style="margin:0; font-size: 18px; font-weight: 900;">🔔 Alerta de Seguridad - VATIO IoT</h2>
+            <p style="margin:4px 0 0; font-size: 12px; color: #cbd5e1;">Notificación de Recuperación de Cuenta</p>
+          </div>
+          <div class="content">
+            <p style="margin-top:0;">Estimado <strong>${nombreAdmin}</strong>,</p>
+            <p>Se informa que un usuario ha completado el proceso de recuperación y actualización de contraseña en la plataforma.</p>
+            <table class="detail-table">
+              <tr>
+                <td style="color:#64748b;">Usuario:</td>
+                <td style="text-align:right; font-weight:bold;">${nombreUsuario}</td>
+              </tr>
+              <tr>
+                <td style="color:#64748b;">Cuenta:</td>
+                <td style="text-align:right; font-family:monospace; font-weight:bold;">${usuario.username}</td>
+              </tr>
+              <tr>
+                <td style="color:#64748b;">Correo registrado:</td>
+                <td style="text-align:right; font-weight:bold;">${usuario.email || "No registrado"}</td>
+              </tr>
+              <tr>
+                <td style="color:#64748b;">CI:</td>
+                <td style="text-align:right; font-family:monospace;">${usuario.ci || "--"}</td>
+              </tr>
+              <tr>
+                <td style="color:#64748b;">Fecha y hora:</td>
+                <td style="text-align:right; font-weight:bold;">${fecha}</td>
+              </tr>
+            </table>
+            <p style="font-size: 12px; color: #475569; margin-bottom:0;">Este evento ha quedado registrado en la bandeja de notificaciones del panel administrativo.</p>
+          </div>
+          <div class="footer">
+            <p style="margin:0;">Sistema de Seguridad VATIO IoT | ${this.config.remitenteEmail}</p>
+          </div>
+        </div>
+      </body>
+      </html>
+    `;
+  },
+
+  async enviarCorreoRecuperacion(usuario, codigo, urlRecuperacion) {
+    const html = this.generarHTMLRecuperacion({ usuario, codigo, urlRecuperacion });
+    this._ultimoCorreoRecuperacion = {
+      destinatario: usuario.email || usuario.username,
+      asunto: `Recuperación de Contraseña - Cuenta ${usuario.username}`,
+      html
+    };
+    return await this.enviarCorreo({
+      destinatarioEmail: usuario.email || `${usuario.username}@vatio.bo`,
+      destinatarioNombre: `${usuario.nombres || ""} ${usuario.apellidos || ""}`.trim() || usuario.username,
+      asunto: this._ultimoCorreoRecuperacion.asunto,
+      htmlBody: html,
+      tipo: "RECORDATORIO"
+    });
+  },
+
+  async enviarNotificacionAdminRecuperacion(admin, usuario) {
+    const fecha = new Date().toLocaleString("es-BO");
+    const html = this.generarHTMLNotificacionAdminRecuperacion({ admin, usuario, fecha });
+    const adminEmail = (admin && admin.email) ? admin.email : "admin@vatio.bo";
+    const adminNombre = admin ? `${admin.nombres || ""} ${admin.apellidos || ""}`.trim() : "Administrador";
+    return await this.enviarCorreo({
+      destinatarioEmail: adminEmail,
+      destinatarioNombre: adminNombre,
+      asunto: `Notificación de Seguridad: Recuperación de cuenta de ${usuario.username}`,
+      htmlBody: html,
+      tipo: "RECORDATORIO"
+    });
+  },
+
+  abrirVistaPreviaHTML(titulo, destinatario, asunto, html) {
+    this.crearModalesUI();
+    document.getElementById("mailDestinatario").value = destinatario;
+    document.getElementById("mailDestinatarioNombre").textContent = titulo;
+    document.getElementById("mailAsunto").value = asunto;
+    document.getElementById("mailPreviewFrame").srcdoc = html;
+    const modal = document.getElementById("modalMailPreview");
+    if (modal) {
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
     }
   },
 

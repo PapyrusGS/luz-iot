@@ -50,10 +50,10 @@ const char* WIFI_PASSWORD = "72505545";
 // ------------------------------------------------------------------------------
 // CREDENCIALES SUPABASE
 // ------------------------------------------------------------------------------
-const char* SUPABASE_URL = "https://ectesvfpzdodtisjrbif.supabase.co";
+const char* SUPABASE_URL = "https://nyiyxiwlbhnkbmxncsyc.supabase.co";
 
 const char* SUPABASE_ANON_KEY =
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVjdGVzdmZwemRvZHRpc2pyYmlmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTM1NTY1MTksImV4cCI6MjEwOTEzMjUxOX0.cH3373wcN4KKwsG2jKG6fTZVRDYDOtHYZsXOEKGpLV4";
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im55aXl4aXdsYmhua2JteG5jc3ljIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYyNjY1OTIsImV4cCI6MjExMTg0MjU5Mn0.Mr0osLbKUoYzDhIZB3yIwquHtDLiVqqBZbI_Uvmm_u4";
 
 const char* MEDIDOR_ID        = "ELE-0417-LP";
 const char* SUMINISTRO_CODIGO = "7734021";
